@@ -288,8 +288,9 @@
 
 .search {
   position: relative;
-  flex: 1;
-  min-width: 180px;
+  /* Grows ahead of a toolbar spacer, so the placeholder is not cut short. */
+  flex: 2 1 16em;
+  min-width: 12em;
   max-width: 420px;
 }
 .search .icon {

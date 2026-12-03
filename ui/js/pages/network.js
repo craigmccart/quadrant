@@ -7,8 +7,8 @@ import { button, pageHead, stats, table, twoLine, searchBox, segmented, showErro
 
 const endpoint = (address, port) => (address ? `${address.includes(":") ? `[${address}]` : address}:${port}` : "");
 
-// An address that may wrap after each colon, so long IPv6 addresses fit the
-// table without splitting a group of digits.
+// An address may wrap after a colon when space is short (long IPv6 addresses,
+// or the Larger text size), so the table fits without splitting a group of digits.
 const breakable = (text) => text.split(/(?<=:)/).flatMap((part, i) => (i ? [h("wbr"), part] : [part]));
 
 function mount(root) {

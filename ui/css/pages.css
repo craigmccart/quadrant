@@ -334,7 +334,9 @@
 .drive-top {
   display: flex;
   align-items: center;
-  gap: var(--s3);
+  /* In a narrow card the free-space line drops below rather than breaking up. */
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
   margin-bottom: var(--s2);
 }
 .drive-name {
@@ -347,6 +349,7 @@
 }
 .drive-free {
   margin-left: auto;
+  white-space: nowrap;
   font-size: var(--text-sm);
   color: var(--fg-muted);
 }
@@ -522,9 +525,13 @@
   font-weight: 400;
   color: var(--fg-subtle);
 }
-.clean-row.is-zero .clean-main,
+.clean-row.is-zero .clean-title,
 .clean-row.is-zero .clean-size {
-  opacity: 0.55;
+  /* Quieter, by colour rather than opacity, so the text keeps its contrast. */
+  color: var(--fg-muted);
+}
+.clean-row.is-zero .clean-desc {
+  color: var(--fg-subtle);
 }
 .clean-detail {
   padding: var(--s3) var(--s5) var(--s4) 60px;

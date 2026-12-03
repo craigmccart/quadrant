@@ -409,7 +409,7 @@ td,
 
 @media (max-width: 1040px) {
   :root {
-    --sidebar-w: 212px;
+    --sidebar-w: 13.25rem;
   }
   .page {
     padding: var(--s5) var(--s5) var(--s6);
