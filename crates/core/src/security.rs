@@ -76,7 +76,9 @@ fn products(v: &Value, list_key: &str, ok_key: &str) -> Option<Vec<Product>> {
 
 /// Decode the probe's JSON. Anything malformed comes back as "not read".
 pub fn parse_probe(text: &str) -> Probe {
-    let Ok(v) = serde_json::from_str::<Value>(text.trim()) else { return Probe::default() };
+    let Ok(v) = serde_json::from_str::<Value>(text.trim()) else {
+        return Probe::default();
+    };
     Probe {
         antivirus: products(&v, "av", "avOk"),
         firewalls: products(&v, "fw", "fwOk"),
@@ -92,7 +94,9 @@ fn run_probe() -> Probe {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn();
-    let Ok(mut child) = child else { return Probe::default() };
+    let Ok(mut child) = child else {
+        return Probe::default();
+    };
     let Some(mut stdout) = child.stdout.take() else {
         let _ = child.kill();
         return Probe::default();
@@ -143,18 +147,29 @@ fn key_exists(path: &str) -> Option<bool> {
 
 /// (status, summary) for each check. Pure, so every path can be tested.
 pub fn antivirus_status(products: Option<&[Product]>) -> (Status, String) {
-    let Some(products) = products else { return (Status::Unknown, COULD_NOT_CHECK.into()) };
+    let Some(products) = products else {
+        return (Status::Unknown, COULD_NOT_CHECK.into());
+    };
     let on: Vec<&Product> = products.iter().filter(|p| p.is_on()).collect();
     if let Some(p) = on.iter().find(|p| !p.is_out_of_date()) {
         return (Status::Good, format!("{} is on and up to date", p.name));
     }
     if let Some(p) = on.first() {
-        return (Status::Attention, format!("{} is on but its definitions are out of date", p.name));
+        return (
+            Status::Attention,
+            format!("{} is on but its definitions are out of date", p.name),
+        );
     }
     if products.is_empty() {
-        (Status::Problem, "No antivirus is registered with Windows".into())
+        (
+            Status::Problem,
+            "No antivirus is registered with Windows".into(),
+        )
     } else {
-        (Status::Problem, "No antivirus has real-time protection switched on".into())
+        (
+            Status::Problem,
+            "No antivirus has real-time protection switched on".into(),
+        )
     }
 }
 
@@ -188,7 +203,10 @@ pub fn firewall_status(
     if off.is_empty() {
         return (Status::Attention, "Off for work (domain) networks".into());
     }
-    (Status::Problem, format!("Off for {} networks", off.join(" and ")))
+    (
+        Status::Problem,
+        format!("Off for {} networks", off.join(" and ")),
+    )
 }
 
 pub fn uac_status(enable_lua: Option<u32>, consent_admin: Option<u32>) -> (Status, String) {
@@ -214,7 +232,10 @@ pub fn encryption_status(code: Option<i64>) -> (Status, String) {
     match code {
         Some(1) | Some(3) | Some(5) => (Status::Good, "System drive is encrypted".into()),
         Some(2) => (Status::Attention, "System drive is not encrypted".into()),
-        Some(c) if c > 0 => (Status::Attention, "Encryption is suspended or still in progress".into()),
+        Some(c) if c > 0 => (
+            Status::Attention,
+            "Encryption is suspended or still in progress".into(),
+        ),
         _ => (Status::Unknown, COULD_NOT_CHECK.into()),
     }
 }
@@ -229,16 +250,20 @@ pub fn remote_desktop_status(deny: Option<u32>) -> (Status, String) {
 
 pub fn smb1_status(value: Option<u32>) -> (Status, String) {
     match value {
-        Some(1) => (Status::Problem, "The old SMB1 file sharing protocol is on".into()),
+        Some(1) => (
+            Status::Problem,
+            "The old SMB1 file sharing protocol is on".into(),
+        ),
         _ => (Status::Good, "SMB1 is off".into()),
     }
 }
 
 pub fn restart_status(update: Option<bool>, servicing: Option<bool>) -> (Status, String) {
     match (update, servicing) {
-        (Some(true), _) | (_, Some(true)) => {
-            (Status::Attention, "A restart is needed to finish updates".into())
-        }
+        (Some(true), _) | (_, Some(true)) => (
+            Status::Attention,
+            "A restart is needed to finish updates".into(),
+        ),
         (Some(false), Some(false)) => (Status::Good, "No restart waiting".into()),
         _ => (Status::Unknown, COULD_NOT_CHECK.into()),
     }
@@ -252,7 +277,11 @@ fn check(
     page: Option<&str>,
 ) -> SecurityCheck {
     // A fix page is offered only when there is something to look at.
-    let fix_page = if status == Status::Good { None } else { page.map(str::to_string) };
+    let fix_page = if status == Status::Good {
+        None
+    } else {
+        page.map(str::to_string)
+    };
     SecurityCheck {
         id: id.into(),
         label: label.into(),
@@ -353,7 +382,10 @@ mod tests {
     use super::*;
 
     fn p(name: &str, state: u32) -> Product {
-        Product { name: name.into(), state }
+        Product {
+            name: name.into(),
+            state,
+        }
     }
 
     #[test]
@@ -374,23 +406,47 @@ mod tests {
         let (s, m) = antivirus_status(Some(&[p("Off AV", 0x100), p("Defender", 0x1000)]));
         assert_eq!(s, Status::Good);
         assert!(m.contains("Defender"));
-        assert_eq!(antivirus_status(Some(&[p("Old", 0x1010)])).0, Status::Attention);
-        assert_eq!(antivirus_status(Some(&[p("Off", 0x100)])).0, Status::Problem);
+        assert_eq!(
+            antivirus_status(Some(&[p("Old", 0x1010)])).0,
+            Status::Attention
+        );
+        assert_eq!(
+            antivirus_status(Some(&[p("Off", 0x100)])).0,
+            Status::Problem
+        );
     }
 
     #[test]
     fn firewall_paths() {
-        assert_eq!(firewall_status(Some(1), Some(1), Some(1), None).0, Status::Good);
-        assert_eq!(firewall_status(Some(1), Some(0), Some(1), Some(&[])).0, Status::Problem);
-        assert_eq!(firewall_status(Some(1), Some(1), Some(0), None).0, Status::Problem);
-        assert_eq!(firewall_status(Some(0), Some(1), Some(1), None).0, Status::Attention);
+        assert_eq!(
+            firewall_status(Some(1), Some(1), Some(1), None).0,
+            Status::Good
+        );
+        assert_eq!(
+            firewall_status(Some(1), Some(0), Some(1), Some(&[])).0,
+            Status::Problem
+        );
+        assert_eq!(
+            firewall_status(Some(1), Some(1), Some(0), None).0,
+            Status::Problem
+        );
+        assert_eq!(
+            firewall_status(Some(0), Some(1), Some(1), None).0,
+            Status::Attention
+        );
         let (s, m) = firewall_status(Some(0), Some(0), Some(0), Some(&[p("Comodo", 0x1000)]));
         assert_eq!(s, Status::Good);
         assert!(m.contains("Comodo"));
         // A third-party firewall that is off does not count.
-        assert_eq!(firewall_status(Some(1), Some(0), Some(1), Some(&[p("Off", 0x100)])).0, Status::Problem);
+        assert_eq!(
+            firewall_status(Some(1), Some(0), Some(1), Some(&[p("Off", 0x100)])).0,
+            Status::Problem
+        );
         assert_eq!(firewall_status(None, None, None, None).0, Status::Unknown);
-        assert_eq!(firewall_status(None, None, None, Some(&[p("FW", 0x1000)])).0, Status::Good);
+        assert_eq!(
+            firewall_status(None, None, None, Some(&[p("FW", 0x1000)])).0,
+            Status::Good
+        );
     }
 
     #[test]
@@ -455,7 +511,14 @@ mod tests {
         assert_eq!(good.fix_page, None);
         let bad = check("x", "X", (Status::Problem, "no".into()), "d", Some("uac"));
         assert_eq!(bad.fix_page.as_deref(), Some("uac"));
-        for page in ["windows-security", "firewall", "uac", "device-encryption", "remote-desktop", "windows-update"] {
+        for page in [
+            "windows-security",
+            "firewall",
+            "uac",
+            "device-encryption",
+            "remote-desktop",
+            "windows-update",
+        ] {
             assert!(crate::shell::KNOWN_PAGES.contains(&page));
         }
     }
@@ -467,7 +530,16 @@ mod tests {
         let ids: Vec<&str> = all.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(
             ids,
-            ["antivirus", "firewall", "uac", "secure-boot", "drive-encryption", "remote-desktop", "smb1", "restart-pending"]
+            [
+                "antivirus",
+                "firewall",
+                "uac",
+                "secure-boot",
+                "drive-encryption",
+                "remote-desktop",
+                "smb1",
+                "restart-pending"
+            ]
         );
         eprintln!("SECURITY ms={}", start.elapsed().as_millis());
         for c in &all {

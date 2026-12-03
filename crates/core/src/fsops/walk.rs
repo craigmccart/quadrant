@@ -37,7 +37,12 @@ pub(crate) struct Tally<'c> {
 
 impl<'c> Tally<'c> {
     pub(crate) fn new(ctx: &'c Ctx<'c>, message: String) -> Self {
-        Self { ctx, message, items: AtomicU64::new(0), bytes: AtomicU64::new(0) }
+        Self {
+            ctx,
+            message,
+            items: AtomicU64::new(0),
+            bytes: AtomicU64::new(0),
+        }
     }
 
     pub(crate) fn add(&self, items: u64, bytes: u64) {
@@ -47,7 +52,8 @@ impl<'c> Tally<'c> {
         let before = self.items.fetch_add(items, Ordering::Relaxed);
         let total_bytes = self.bytes.fetch_add(bytes, Ordering::Relaxed) + bytes;
         if before / TALLY_EVERY != (before + items) / TALLY_EVERY {
-            self.ctx.tally(self.message.clone(), before + items, total_bytes);
+            self.ctx
+                .tally(self.message.clone(), before + items, total_bytes);
         }
     }
 
@@ -100,5 +106,7 @@ where
         visit(&entry.path(), &meta);
     }
     tally.add(items, bytes);
-    subdirs.into_par_iter().for_each(|d| walk_dir(d, tally, visit));
+    subdirs
+        .into_par_iter()
+        .for_each(|d| walk_dir(d, tally, visit));
 }

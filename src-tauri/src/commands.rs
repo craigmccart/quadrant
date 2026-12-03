@@ -44,7 +44,10 @@ impl From<Error> for CmdError {
             Error::Refused(_) => "refused",
             Error::Message(_) | Error::Io(_) => "message",
         };
-        CmdError { kind, message: e.to_string() }
+        CmdError {
+            kind,
+            message: e.to_string(),
+        }
     }
 }
 
@@ -74,10 +77,15 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 fn existing_dir(path: &str) -> quadrant_core::Result<PathBuf> {
     let p = PathBuf::from(path.trim());
     if !p.is_absolute() {
-        return Err(Error::msg(r"Choose a full folder path, for example C:\Users."));
+        return Err(Error::msg(
+            r"Choose a full folder path, for example C:\Users.",
+        ));
     }
     if !p.is_dir() {
-        return Err(Error::not_found(format!("{} is not a folder that exists", p.display())));
+        return Err(Error::not_found(format!(
+            "{} is not a folder that exists",
+            p.display()
+        )));
     }
     Ok(p)
 }
@@ -101,7 +109,9 @@ fn emitter(app: &AppHandle, task: &'static str) -> impl Fn(Progress) + Send + Sy
     move |p: Progress| {
         {
             let mut seen = lock(&last);
-            let due = seen.0.map_or(true, |t| t.elapsed() >= Duration::from_millis(50));
+            let due = seen
+                .0
+                .is_none_or(|t| t.elapsed() >= Duration::from_millis(50));
             let is_status = p.items == 0 && p.bytes == 0 && p.message != seen.1;
             let done = p.fraction == Some(1.0);
             if !(due || is_status || done) {
@@ -212,7 +222,11 @@ pub async fn clean_scan(
     let cancel = st.begin(task);
     let progress = emitter(&app, task);
     blocking(move || {
-        let scan = cleanup::scan(area, options.unwrap_or_default(), &Ctx::new(&progress, &cancel))?;
+        let scan = cleanup::scan(
+            area,
+            options.unwrap_or_default(),
+            &Ctx::new(&progress, &cancel),
+        )?;
         if area == Area::Junk {
             *lock(&st.junk) = Some(scan.clone());
         }
@@ -238,8 +252,12 @@ pub async fn clean_run(
     let cancel = st.begin("clean");
     let progress = emitter(&app, "clean");
     blocking(move || {
-        let report =
-            cleanup::clean(area, &ids, options.unwrap_or_default(), &Ctx::new(&progress, &cancel))?;
+        let report = cleanup::clean(
+            area,
+            &ids,
+            options.unwrap_or_default(),
+            &Ctx::new(&progress, &cancel),
+        )?;
         history::record_clean(area_task(area), &report);
         Ok(report)
     })
@@ -313,7 +331,9 @@ pub async fn large_remove(
     blocking(move || {
         let targets = {
             let guard = lock(&st.large);
-            let scan = guard.as_ref().ok_or_else(|| Error::msg("Run a scan first."))?;
+            let scan = guard
+                .as_ref()
+                .ok_or_else(|| Error::msg("Run a scan first."))?;
             largefiles::removal_targets(scan, &ids)?
         };
         let report = fsops::remove_files(&targets, to_recycle_bin, &Ctx::new(&progress, &cancel));
@@ -360,7 +380,9 @@ pub async fn dup_remove(
     blocking(move || {
         let targets = {
             let guard = lock(&st.dups);
-            let scan = guard.as_ref().ok_or_else(|| Error::msg("Run a scan first."))?;
+            let scan = guard
+                .as_ref()
+                .ok_or_else(|| Error::msg("Run a scan first."))?;
             duplicates::removal_targets(scan, &ids)?
         };
         let report = fsops::remove_files(&targets, to_recycle_bin, &Ctx::new(&progress, &cancel));
@@ -445,8 +467,13 @@ pub async fn reveal(path: String) -> Cmd<()> {
 /// Show the Windows folder picker. None when the user cancels.
 #[tauri::command]
 pub async fn pick_folder(window: WebviewWindow) -> Cmd<Option<String>> {
-    let dialog = rfd::AsyncFileDialog::new().set_title("Choose a folder").set_parent(&window);
-    Ok(dialog.pick_folder().await.map(|folder| folder.path().display().to_string()))
+    let dialog = rfd::AsyncFileDialog::new()
+        .set_title("Choose a folder")
+        .set_parent(&window);
+    Ok(dialog
+        .pick_folder()
+        .await
+        .map(|folder| folder.path().display().to_string()))
 }
 
 // ── AI advice ────────────────────────────────────────────────────────────────

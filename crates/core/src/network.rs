@@ -175,7 +175,9 @@ pub fn sort_connections(list: &mut [Connection]) {
 }
 
 fn process_names() -> HashMap<u32, String> {
-    let Ok(mut sys) = sysinfo::System::new() else { return HashMap::new() };
+    let Ok(mut sys) = sysinfo::System::new() else {
+        return HashMap::new();
+    };
     sys.refresh_processes_specifics(
         sysinfo::ProcessesToUpdate::All,
         true,
@@ -262,7 +264,9 @@ pub fn connections() -> Result<Vec<Connection>> {
         }
     }
     if !any {
-        return Err(Error::msg("Windows would not list the network connections."));
+        return Err(Error::msg(
+            "Windows would not list the network connections.",
+        ));
     }
     sort_connections(&mut out);
     Ok(out)
@@ -277,8 +281,14 @@ mod tests {
         // Port 443 in network order sits in memory as bytes 01 BB.
         let raw = u32::from_ne_bytes([0x01, 0xBB, 0, 0]);
         assert_eq!(decode_port(raw), 443);
-        assert_eq!(decode_ipv4(u32::from_ne_bytes([127, 0, 0, 1])), Ipv4Addr::new(127, 0, 0, 1));
-        assert_eq!(decode_ipv4(u32::from_ne_bytes([192, 168, 1, 20])).to_string(), "192.168.1.20");
+        assert_eq!(
+            decode_ipv4(u32::from_ne_bytes([127, 0, 0, 1])),
+            Ipv4Addr::new(127, 0, 0, 1)
+        );
+        assert_eq!(
+            decode_ipv4(u32::from_ne_bytes([192, 168, 1, 20])).to_string(),
+            "192.168.1.20"
+        );
     }
 
     #[test]
@@ -338,11 +348,27 @@ mod tests {
     #[test]
     fn listeners_and_udp_have_no_remote() {
         let names = HashMap::from([(77u32, "app.exe".to_string())]);
-        let l = make("TCP", "0.0.0.0".into(), 80, tcp_remote(2, "0.0.0.0".into(), 0), "Listening", 77, &names);
+        let l = make(
+            "TCP",
+            "0.0.0.0".into(),
+            80,
+            tcp_remote(2, "0.0.0.0".into(), 0),
+            "Listening",
+            77,
+            &names,
+        );
         assert_eq!(l.remote_address, "");
         assert!(!l.loopback);
         assert_eq!(l.process, "app.exe");
-        let e = make("TCP", "127.0.0.1".into(), 5000, tcp_remote(5, "127.0.0.1".into(), 6000), "Established", 4, &names);
+        let e = make(
+            "TCP",
+            "127.0.0.1".into(),
+            5000,
+            tcp_remote(5, "127.0.0.1".into(), 6000),
+            "Established",
+            4,
+            &names,
+        );
         assert!(e.loopback);
         assert_eq!(e.process, "System");
     }
@@ -353,8 +379,24 @@ mod tests {
         let mut v = vec![
             make("UDP", "0.0.0.0".into(), 53, None, "", 9, &names),
             make("TCP", "0.0.0.0".into(), 80, None, "Listening", 9, &names),
-            make("TCP", "10.0.0.1".into(), 50000, Some(("1.1.1.1".into(), 443)), "Established", 9, &names),
-            make("TCP", "10.0.0.1".into(), 40000, Some(("1.1.1.1".into(), 443)), "Time wait", 9, &names),
+            make(
+                "TCP",
+                "10.0.0.1".into(),
+                50000,
+                Some(("1.1.1.1".into(), 443)),
+                "Established",
+                9,
+                &names,
+            ),
+            make(
+                "TCP",
+                "10.0.0.1".into(),
+                40000,
+                Some(("1.1.1.1".into(), 443)),
+                "Time wait",
+                9,
+                &names,
+            ),
         ];
         sort_connections(&mut v);
         assert_eq!(v[0].state, "Established");

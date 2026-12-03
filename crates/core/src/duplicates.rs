@@ -69,7 +69,8 @@ fn open_plain(path: &Path, bytes: u64) -> Option<File> {
         .ok()?;
     let meta = file.metadata().ok()?;
     let attrs = meta.file_attributes();
-    if is_dir_attr(attrs) || is_reparse(attrs) || is_cloud_placeholder(attrs) || meta.len() != bytes {
+    if is_dir_attr(attrs) || is_reparse(attrs) || is_cloud_placeholder(attrs) || meta.len() != bytes
+    {
         return None;
     }
     Some(file)
@@ -119,7 +120,11 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Dup
         if is_reparse(attrs) || is_cloud_placeholder(attrs) || meta.len() < min {
             return;
         }
-        let c = Cand { path: path.to_path_buf(), bytes: meta.len(), modified: modified_unix(meta) };
+        let c = Cand {
+            path: path.to_path_buf(),
+            bytes: meta.len(),
+            modified: modified_unix(meta),
+        };
         found.lock().unwrap_or_else(|e| e.into_inner()).push(c);
     };
     in_pool(|| par_walk_files(root, &tally, &visit));
@@ -135,12 +140,20 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Dup
     for (i, c) in cands.iter().enumerate() {
         by_size.entry(c.bytes).or_default().push(i);
     }
-    let sized: Vec<usize> = by_size.into_values().filter(|v| v.len() > 1).flatten().collect();
+    let sized: Vec<usize> = by_size
+        .into_values()
+        .filter(|v| v.len() > 1)
+        .flatten()
+        .collect();
 
     // The full-hash total is an upper bound until stage 2 narrows it, so the
     // bar can only jump forwards.
     let partial_total: u64 = sized.iter().map(|&i| cands[i].bytes.min(PARTIAL)).sum();
-    let full_upper: u64 = sized.iter().map(|&i| cands[i].bytes).filter(|&b| b > PARTIAL).sum();
+    let full_upper: u64 = sized
+        .iter()
+        .map(|&i| cands[i].bytes)
+        .filter(|&b| b > PARTIAL)
+        .sum();
     let progress = HashProgress {
         ctx,
         done: AtomicU64::new(0),
@@ -176,7 +189,9 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Dup
         }
     }
     let full_total: u64 = needs_full.iter().map(|&i| cands[i].bytes).sum();
-    progress.total.store(partial_total + full_total, Ordering::Relaxed);
+    progress
+        .total
+        .store(partial_total + full_total, Ordering::Relaxed);
 
     // Stage 3: the whole file.
     let full: Vec<(usize, blake3::Hash)> = in_pool(|| {
@@ -192,12 +207,21 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Dup
     for (i, h) in full {
         by_full.entry((cands[i].bytes, h)).or_default().push(i);
     }
-    groups_in.extend(by_full.into_iter().filter(|(_, m)| m.len() > 1).map(|((b, h), m)| (b, h, m)));
+    groups_in.extend(
+        by_full
+            .into_iter()
+            .filter(|(_, m)| m.len() > 1)
+            .map(|((b, h), m)| (b, h, m)),
+    );
 
     let wasted = |g: &(u64, blake3::Hash, Vec<usize>)| g.0 * (g.2.len() as u64 - 1);
     let total_groups = groups_in.len() as u64;
     let wasted_bytes: u64 = groups_in.iter().map(wasted).sum();
-    groups_in.sort_by(|a, b| wasted(b).cmp(&wasted(a)).then_with(|| cands[a.2[0]].path.cmp(&cands[b.2[0]].path)));
+    groups_in.sort_by(|a, b| {
+        wasted(b)
+            .cmp(&wasted(a))
+            .then_with(|| cands[a.2[0]].path.cmp(&cands[b.2[0]].path))
+    });
     groups_in.truncate(cap);
 
     let protector = Protector::from_env();
@@ -207,7 +231,13 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Dup
         .enumerate()
         .map(|(gi, (bytes, hash, mut members))| {
             // Oldest first; files with no known time go last.
-            members.sort_by_key(|&i| (cands[i].modified.is_none(), cands[i].modified, cands[i].path.clone()));
+            members.sort_by_key(|&i| {
+                (
+                    cands[i].modified.is_none(),
+                    cands[i].modified,
+                    cands[i].path.clone(),
+                )
+            });
             let files: Vec<_> = members
                 .iter()
                 .map(|&i| {
@@ -255,7 +285,9 @@ pub fn removal_targets(scan: &DupScan, ids: &[u32]) -> Result<Vec<RemoveTarget>>
         }
     }
     if let Some(missing) = wanted.iter().find(|id| !by_id.contains_key(id)) {
-        return Err(Error::not_found(format!("File {missing} is no longer in the results.")));
+        return Err(Error::not_found(format!(
+            "File {missing} is no longer in the results."
+        )));
     }
     for g in &scan.groups {
         if !g.files.is_empty() && g.files.iter().all(|f| wanted.contains(&f.id)) {
@@ -274,9 +306,17 @@ pub fn removal_targets(scan: &DupScan, ids: &[u32]) -> Result<Vec<RemoveTarget>>
         }
         let Some(f) = by_id.get(id) else { continue };
         if f.protected || protector.is_protected(Path::new(&f.path)) {
-            return Err(Error::refused(format!("{} is in a protected system location", f.name)));
+            return Err(Error::refused(format!(
+                "{} is in a protected system location",
+                f.name
+            )));
         }
-        out.push(RemoveTarget { id: f.id, path: PathBuf::from(&f.path), bytes: f.bytes, modified: f.modified });
+        out.push(RemoveTarget {
+            id: f.id,
+            path: PathBuf::from(&f.path),
+            bytes: f.bytes,
+            modified: f.modified,
+        });
     }
     Ok(out)
 }
@@ -318,7 +358,11 @@ mod tests {
         assert!(s.groups[1].files.iter().all(|f| f.name.contains('a')));
         assert_eq!(s.wasted_bytes, 200_011);
         assert_eq!(s.groups[0].hash.len(), 16);
-        let ids: HashSet<_> = s.groups.iter().flat_map(|g| g.files.iter().map(|f| f.id)).collect();
+        let ids: HashSet<_> = s
+            .groups
+            .iter()
+            .flat_map(|g| g.files.iter().map(|f| f.id))
+            .collect();
         assert_eq!(ids.len(), 4);
 
         let capped = scan_capped(r, 0, 1, &Ctx::none()).expect("scan");
@@ -347,11 +391,17 @@ mod tests {
         let all: Vec<u32> = g.files.iter().map(|f| f.id).collect();
         assert!(matches!(removal_targets(&s, &all), Err(Error::Refused(_))));
         assert_eq!(removal_targets(&s, &all[1..]).expect("ok").len(), 2);
-        assert!(matches!(removal_targets(&s, &[12345]), Err(Error::NotFound(_))));
+        assert!(matches!(
+            removal_targets(&s, &[12345]),
+            Err(Error::NotFound(_))
+        ));
 
         let mut protected = s.clone();
         protected.groups[0].files[1].protected = true;
-        assert!(matches!(removal_targets(&protected, &[all[1]]), Err(Error::Refused(_))));
+        assert!(matches!(
+            removal_targets(&protected, &[all[1]]),
+            Err(Error::Refused(_))
+        ));
     }
 
     #[test]

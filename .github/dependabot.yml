@@ -1,0 +1,26 @@
+# Weekly update PRs for Rust crates and for the pinned GitHub Actions.
+# Dependabot keeps the commit-SHA pins and updates the version comment
+# beside each one.
+
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    groups:
+      # One PR for routine minor and patch bumps instead of dozens.
+      # Security updates still arrive as their own PRs.
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]

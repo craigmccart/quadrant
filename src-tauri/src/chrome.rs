@@ -21,10 +21,16 @@ struct Chrome {
 }
 
 // Keep these in step with --bg, --fg and --border in ui/css/tokens.css.
-const DARK: Chrome =
-    Chrome { caption: rgb(19, 18, 16), text: rgb(236, 231, 222), border: rgb(48, 45, 40) };
-const LIGHT: Chrome =
-    Chrome { caption: rgb(246, 243, 238), text: rgb(28, 25, 21), border: rgb(214, 207, 195) };
+const DARK: Chrome = Chrome {
+    caption: rgb(19, 18, 16),
+    text: rgb(236, 231, 222),
+    border: rgb(48, 45, 40),
+};
+const LIGHT: Chrome = Chrome {
+    caption: rgb(246, 243, 238),
+    text: rgb(28, 25, 21),
+    border: rgb(214, 207, 195),
+};
 
 fn set(hwnd: HWND, attribute: DWMWINDOWATTRIBUTE, colour: COLORREF) {
     // Fails harmlessly on Windows 10, which has no caption colour support.
@@ -41,7 +47,11 @@ fn set(hwnd: HWND, attribute: DWMWINDOWATTRIBUTE, colour: COLORREF) {
 /// Tint the title bar for "dark" or "light". Anything else is treated as dark.
 pub fn apply(window: &WebviewWindow, theme: &str) {
     let light = theme == "light";
-    let _ = window.set_theme(Some(if light { tauri::Theme::Light } else { tauri::Theme::Dark }));
+    let _ = window.set_theme(Some(if light {
+        tauri::Theme::Light
+    } else {
+        tauri::Theme::Dark
+    }));
 
     let Ok(handle) = window.hwnd() else { return };
     // Tauri may link a different version of the `windows` crate, so rebuild

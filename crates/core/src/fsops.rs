@@ -15,9 +15,10 @@ use windows::Win32::Storage::FileSystem::{
     CreateFileW, FileDispositionInfo, FileDispositionInfoEx, GetFileInformationByHandle,
     GetFinalPathNameByHandleW, SetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, DELETE,
     FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE,
-    FILE_DISPOSITION_FLAG_POSIX_SEMANTICS, FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX, FILE_DISPOSITION_INFO_EX_FLAGS,
-    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_NAME_NORMALIZED,
-    FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    FILE_DISPOSITION_FLAG_POSIX_SEMANTICS, FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX,
+    FILE_DISPOSITION_INFO_EX_FLAGS, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    FILE_NAME_NORMALIZED, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
+    FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 
 use crate::model::{RemoveFailure, RemoveReport};
@@ -135,15 +136,24 @@ impl Protector {
 
     pub(crate) fn is_protected(&self, path: &Path) -> bool {
         // A path we cannot reason about is treated as protected.
-        let Some(key) = path_key(path) else { return true };
+        let Some(key) = path_key(path) else {
+            return true;
+        };
         if key.len() <= 1 {
             return true;
         }
-        if key.len() == 2 && matches!(key[1].as_str(), "pagefile.sys" | "hiberfil.sys" | "swapfile.sys")
+        if key.len() == 2
+            && matches!(
+                key[1].as_str(),
+                "pagefile.sys" | "hiberfil.sys" | "swapfile.sys"
+            )
         {
             return true;
         }
-        if key[1..].iter().any(|c| c == "$recycle.bin" || c == "system volume information") {
+        if key[1..]
+            .iter()
+            .any(|c| c == "$recycle.bin" || c == "system volume information")
+        {
             return true;
         }
         self.roots.iter().any(|r| key_starts_with(&key, r))
@@ -233,7 +243,13 @@ fn wide_for_open(path: &Path) -> Vec<u16> {
     let raw: Vec<u16> = path
         .as_os_str()
         .encode_wide()
-        .map(|c| if c == u16::from(b'/') { u16::from(b'\\') } else { c })
+        .map(|c| {
+            if c == u16::from(b'/') {
+                u16::from(b'\\')
+            } else {
+                c
+            }
+        })
         .collect();
     let s = String::from_utf16_lossy(&raw);
     let mut out: Vec<u16> = Vec::with_capacity(raw.len() + 8);
@@ -257,7 +273,8 @@ fn final_path(handle: HANDLE) -> io::Result<PathBuf> {
     loop {
         // SAFETY: the handle is open for the duration of the call and the
         // buffer is a valid, writable slice whose length is passed with it.
-        let n = unsafe { GetFinalPathNameByHandleW(handle, &mut buf, FILE_NAME_NORMALIZED) } as usize;
+        let n =
+            unsafe { GetFinalPathNameByHandleW(handle, &mut buf, FILE_NAME_NORMALIZED) } as usize;
         if n == 0 {
             return Err(io::Error::last_os_error());
         }
@@ -370,7 +387,8 @@ fn inspect(path: &Path) -> io::Result<(OwnedHandle, HandleInfo)> {
 
     let mut raw = BY_HANDLE_FILE_INFORMATION::default();
     // SAFETY: the handle is open and `raw` is a valid struct for the call.
-    unsafe { GetFileInformationByHandle(handle.0, &mut raw) }.map_err(|_| io::Error::last_os_error())?;
+    unsafe { GetFileInformationByHandle(handle.0, &mut raw) }
+        .map_err(|_| io::Error::last_os_error())?;
     let info = HandleInfo {
         attrs: raw.dwFileAttributes,
         bytes: ((raw.nFileSizeHigh as u64) << 32) | raw.nFileSizeLow as u64,
@@ -406,11 +424,18 @@ fn shell_safe(path: &Path) -> bool {
             if name.ends_with('.') || name.ends_with(' ') {
                 return false;
             }
-            let stem = name.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
-            let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
-                || ((stem.starts_with("COM") || stem.starts_with("LPT"))
-                    && stem.len() == 4
-                    && stem.as_bytes()[3].is_ascii_digit());
+            let stem = name
+                .split('.')
+                .next()
+                .unwrap_or("")
+                .trim_end()
+                .to_ascii_uppercase();
+            let device = matches!(
+                stem.as_str(),
+                "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+            ) || ((stem.starts_with("COM") || stem.starts_with("LPT"))
+                && stem.len() == 4
+                && stem.as_bytes()[3].is_ascii_digit());
             !device
         }
         Component::CurDir | Component::ParentDir => false,
@@ -453,7 +478,11 @@ pub fn remove_files(targets: &[RemoveTarget], to_recycle_bin: bool, ctx: &Ctx) -
         if ctx.cancelled() {
             break;
         }
-        let name = t.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = t
+            .path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         ctx.step(format!("Removing {name}"), i as f32 / total);
         match remove_one(t, to_recycle_bin, &protector) {
             Ok(()) => {
@@ -464,9 +493,10 @@ pub fn remove_files(targets: &[RemoveTarget], to_recycle_bin: bool, ctx: &Ctx) -
             Err(reason) => {
                 report.failed += 1;
                 if report.failures.len() < MAX_FAILURES {
-                    report
-                        .failures
-                        .push(RemoveFailure { path: t.path.to_string_lossy().into_owned(), reason });
+                    report.failures.push(RemoveFailure {
+                        path: t.path.to_string_lossy().into_owned(),
+                        reason,
+                    });
                 }
             }
         }
@@ -587,7 +617,11 @@ pub(crate) mod test_util {
     }
 
     pub fn keep_open_exclusive(path: &Path) -> File {
-        OpenOptions::new().read(true).share_mode(0).open(path).expect("open exclusive")
+        OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(path)
+            .expect("open exclusive")
     }
 }
 
@@ -621,9 +655,13 @@ mod tests {
         assert!(is_protected(Path::new(r"C:\HIBERFIL.SYS")));
         assert!(is_protected(Path::new(r"E:\$Recycle.Bin\S-1-5\file.txt")));
         assert!(is_protected(Path::new(r"C:\System Volume Information\x")));
-        assert!(is_protected(Path::new(r"C:\Users\x\..\..\Windows\notepad.exe")));
+        assert!(is_protected(Path::new(
+            r"C:\Users\x\..\..\Windows\notepad.exe"
+        )));
         assert!(is_protected(Path::new(r"relative\file.txt")));
-        assert!(!is_protected(Path::new(r"C:\Users\someone\Downloads\film.mkv")));
+        assert!(!is_protected(Path::new(
+            r"C:\Users\someone\Downloads\film.mkv"
+        )));
         assert!(!is_protected(Path::new(r"D:\stuff\pagefile.sys")));
     }
 
@@ -636,7 +674,11 @@ mod tests {
         write(&keep_same, 100);
         write(&changed, 100);
         write(&missing, 100);
-        let targets = vec![target(1, &keep_same), target(2, &changed), target(3, &missing)];
+        let targets = vec![
+            target(1, &keep_same),
+            target(2, &changed),
+            target(3, &missing),
+        ];
         write(&changed, 150);
         std::fs::remove_file(&missing).expect("rm");
 
@@ -647,7 +689,10 @@ mod tests {
         assert_eq!(report.failed, 2);
         assert!(!keep_same.exists());
         assert!(changed.exists());
-        assert!(report.failures.iter().any(|f| f.reason == "Changed since the scan"));
+        assert!(report
+            .failures
+            .iter()
+            .any(|f| f.reason == "Changed since the scan"));
 
         // A junction or a folder is never removed this way.
         let sub = dir.path().join("sub");
@@ -655,13 +700,26 @@ mod tests {
         let outside = tempfile::tempdir().expect("tempdir");
         write(&outside.path().join("precious.txt"), 10);
         let link = dir.path().join("link");
-        let mut more = vec![RemoveTarget { id: 9, path: sub.clone(), bytes: 0, modified: None }];
+        let mut more = vec![RemoveTarget {
+            id: 9,
+            path: sub.clone(),
+            bytes: 0,
+            modified: None,
+        }];
         if make_junction(&link, outside.path()) {
-            more.push(RemoveTarget { id: 10, path: link.clone(), bytes: 0, modified: None });
+            more.push(RemoveTarget {
+                id: 10,
+                path: link.clone(),
+                bytes: 0,
+                modified: None,
+            });
         }
         let report = remove_files(&more, false, &Ctx::none());
         assert_eq!(report.removed, 0);
-        assert!(report.failures.iter().all(|f| f.reason == "Not a plain file"));
+        assert!(report
+            .failures
+            .iter()
+            .all(|f| f.reason == "Not a plain file"));
         assert!(sub.exists());
         assert!(outside.path().join("precious.txt").exists());
     }
@@ -669,7 +727,12 @@ mod tests {
     #[test]
     fn protected_paths_are_refused() {
         let win = expand_env("%SystemRoot%").expect("SystemRoot");
-        let t = RemoveTarget { id: 1, path: win.join("win.ini"), bytes: 0, modified: None };
+        let t = RemoveTarget {
+            id: 1,
+            path: win.join("win.ini"),
+            bytes: 0,
+            modified: None,
+        };
         let report = remove_files(&[t], false, &Ctx::none());
         assert_eq!(report.removed, 0);
         assert_eq!(report.failures[0].reason, "Protected system location");
@@ -688,7 +751,9 @@ mod tests {
             return;
         }
         let real = std::fs::canonicalize(guarded.path()).expect("canonical");
-        let protector = Protector { roots: vec![path_key(&real).expect("key")] };
+        let protector = Protector {
+            roots: vec![path_key(&real).expect("key")],
+        };
         let via_link = link.join("precious.txt");
         assert!(!protector.is_protected(&via_link));
 
@@ -714,7 +779,10 @@ mod tests {
         let exact = real.join("odd.");
         std::fs::write(&exact, b"0123456789").expect("write");
         let result = remove_one(&target(1, &exact), true, &Protector::from_env());
-        assert_eq!(result, Err("Its name is one Windows cannot recycle safely".to_string()));
+        assert_eq!(
+            result,
+            Err("Its name is one Windows cannot recycle safely".to_string())
+        );
         assert!(std::fs::symlink_metadata(&exact).is_ok());
         std::fs::remove_file(&exact).expect("rm");
     }
