@@ -1,0 +1,159 @@
+# Security checks: secret scan, Rust dependency audit, CodeQL and, on pull
+# requests, a review of any dependency changes. Also runs weekly so new
+# advisories against unchanged code still get noticed.
+
+name: Security
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  schedule:
+    # Mondays 06:17 UTC. Off the hour to dodge the busiest scheduler slots.
+    - cron: "17 6 * * 1"
+
+# Nothing by default. Each job asks for what it needs.
+permissions: {}
+
+# A newer push to the same pull request cancels the older run. Runs on
+# master and scheduled runs are queued instead, so none of them is dropped.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gitleaks:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      # The binary is fetched from the official release and checked against
+      # this SHA-256 before it runs. Update both together.
+      GITLEAKS_VERSION: "8.30.1"
+      GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks
+        run: |
+          dir="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$dir"
+          curl -sSfL -o "$dir/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $dir/gitleaks.tar.gz" | sha256sum --check --strict
+          tar -xzf "$dir/gitleaks.tar.gz" -C "$dir"
+          "$dir/gitleaks" version
+
+      # Pull requests: only the commits the PR adds on top of its base.
+      # The SHAs come in through env, never straight into the script.
+      - name: Scan pull request commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          "$RUNNER_TEMP/gitleaks/gitleaks" git --redact --verbose --no-banner \
+            --exit-code 1 --log-opts="${BASE_SHA}..${HEAD_SHA}" .
+
+      # Pushes to master and the weekly run: the whole history.
+      - name: Scan full history
+        if: github.event_name != 'pull_request'
+        run: |
+          "$RUNNER_TEMP/gitleaks/gitleaks" git --redact --verbose --no-banner \
+            --exit-code 1 .
+
+  cargo-deny:
+    name: Rust dependency audit (cargo-deny)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      # Same approach as gitleaks: pinned release, checked by SHA-256.
+      CARGO_DENY_VERSION: "0.22.3"
+      CARGO_DENY_SHA256: "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cargo-deny
+        run: |
+          dir="$RUNNER_TEMP/cargo-deny"
+          mkdir -p "$dir"
+          name="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+          curl -sSfL -o "$dir/cargo-deny.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/${name}.tar.gz"
+          echo "${CARGO_DENY_SHA256}  $dir/cargo-deny.tar.gz" | sha256sum --check --strict
+          tar -xzf "$dir/cargo-deny.tar.gz" -C "$dir" --strip-components=1
+          "$dir/cargo-deny" --version
+
+      # Advisories, licences, bans and sources, as set in deny.toml.
+      # Only reads Cargo.lock and crate metadata; nothing is compiled, so it
+      # does not need a Windows runner.
+      - name: cargo deny check
+        run: '"$RUNNER_TEMP/cargo-deny/cargo-deny" --locked check'
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Rust has build mode "none" only. CodeQL still runs build scripts
+          # through rust-analyzer, so it runs on Windows, where this
+          # Windows-only workspace's build scripts belong.
+          - language: rust
+            os: windows-latest
+            config: ""
+          # The web view (ui/) and the Node helper scripts (tools/).
+          # legacy/ is the parked Python app and is not analysed.
+          - language: javascript-typescript
+            os: ubuntu-latest
+            config: |
+              paths:
+                - ui
+                - tools
+          # The workflow files themselves.
+          - language: actions
+            os: ubuntu-latest
+            config: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+          config: ${{ matrix.config }}
+
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # Fails the PR if it adds or upgrades to a dependency with a known
+      # vulnerability of any severity. Covers Cargo.lock and workflow actions.
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low
