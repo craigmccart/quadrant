@@ -29,7 +29,7 @@ use winreg::RegKey;
 
 use crate::fsops::{
     delete_checked, is_dir_attr, is_reparse, key_starts_with, key_strictly_inside, local_bytes,
-    path_key, HandleInfo,
+    path_key, recycle_checked, HandleInfo,
 };
 use crate::model::{
     Area, CategoryFiles, CleanCategory, CleanItemResult, CleanOptions, CleanReport, CleanScan,
@@ -923,27 +923,24 @@ fn remove_item(
     };
 
     if t.recycle {
-        // The Recycle Bin path cannot use our handle, so check the entry
-        // again as late as possible, and the real folder it sits in.
-        let Ok(meta) = fs::symlink_metadata(&item.path) else {
-            return false;
-        };
-        let attrs = meta.file_attributes();
-        if is_dir_attr(attrs) || is_reparse(attrs) {
-            return false;
-        }
-        if local_bytes(attrs, meta.len()) < t.min_bytes
-            || !old_enough(meta_newest(&meta), t.min_age_secs, now)
-        {
-            return false;
-        }
-        let parent_ok = item
-            .path
-            .parent()
-            .and_then(|p| fs::canonicalize(p).ok())
-            .and_then(|p| path_key(&p))
-            .is_some_and(|k| key_starts_with(&k, canon_key));
-        return parent_ok && trash::delete(&item.path).is_ok();
+        // Only plain files go to the Recycle Bin, never a link or a folder.
+        // The checks run through a handle that stays open until the shell
+        // has moved the file, on the real path behind any junction.
+        let result = recycle_checked(&item.path, |info: &HandleInfo| {
+            if !real_inside(&info.final_path) {
+                return Err("Outside the folder being cleaned");
+            }
+            if is_dir_attr(info.attrs) || is_reparse(info.attrs) {
+                return Err("Not a plain file");
+            }
+            if local_bytes(info.attrs, info.bytes) < t.min_bytes
+                || !old_enough(newest(info.created, info.modified), t.min_age_secs, now)
+            {
+                return Err("Too new");
+            }
+            Ok(())
+        });
+        return result.is_ok();
     }
 
     let result = delete_checked(&item.path, |info: &HandleInfo| {
@@ -1363,6 +1360,95 @@ mod tests {
         assert_eq!(c.removed, 2);
         assert!(fs::symlink_metadata(&link).is_err(), "the link is gone");
         assert!(precious.exists(), "the junction target survives");
+    }
+
+    /// A Downloads style target that goes to the Recycle Bin: files of at
+    /// least 1 KB, untouched for 90 days, not on the keep list.
+    fn recycle_target(root: &Path) -> Target {
+        let mut t = folder_target(root, Shape::Tree, Match::NotKept, Some(90 * 86_400));
+        t.min_bytes = 1024;
+        t.recycle = true;
+        t
+    }
+
+    #[test]
+    fn recycling_never_reaches_through_a_junction() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let outside = tempfile::tempdir().expect("tempdir");
+        let precious = outside.path().join("old.iso");
+        write(&precious, 2048);
+        age(&precious, 100);
+        let root = dir.path().join("Downloads");
+        fs::create_dir_all(&root).expect("mkdir");
+        let link = root.join("stuff");
+        if !make_junction(&link, outside.path()) {
+            eprintln!("skipped: could not create a junction");
+            return;
+        }
+        let t = recycle_target(&root);
+
+        // A clean of the target does not walk into the junction.
+        assert!(collect(&t, now_unix(), &Ctx::none()).items.is_empty());
+        let (c, _) = clean_target(&t, now_unix(), &Ctx::none());
+        assert_eq!(c, Counts::default());
+        assert!(precious.exists(), "the file behind the junction survives");
+        assert!(fs::symlink_metadata(&link).is_ok(), "the junction is left");
+
+        // Even when handed a path through the junction, which looks fine as
+        // written, the real path behind it is outside the root and refused.
+        let root_key = path_key(&root).expect("key");
+        let canon_key = path_key(&fs::canonicalize(&root).expect("canonical")).expect("key");
+        let via_link = link.join("old.iso");
+        assert!(lexically_allowed(&t, &root_key, &via_link));
+        let meta = fs::metadata(&via_link).expect("meta");
+        let item = Item {
+            path: via_link,
+            bytes: meta.len(),
+            modified: crate::util::modified_unix(&meta),
+        };
+        assert!(!remove_item(&t, &root_key, &canon_key, &item, now_unix()));
+        assert!(precious.exists(), "the file behind the junction survives");
+    }
+
+    #[test]
+    fn recycling_skips_names_the_shell_would_misread() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("Downloads");
+        fs::create_dir_all(&root).expect("mkdir");
+        // The canonical form has a \\?\ prefix, which keeps the trailing dot.
+        let exact = fs::canonicalize(&root).expect("canonical").join("big.");
+        fs::write(&exact, vec![7u8; 2048]).expect("write");
+        age(&exact, 100);
+        let t = recycle_target(&root);
+
+        let found = collect(&t, now_unix(), &Ctx::none());
+        assert_eq!(found.items.len(), 1, "the scan offers it");
+        let (c, _) = clean_target(&t, now_unix(), &Ctx::none());
+        assert_eq!(
+            c,
+            Counts {
+                removed: 0,
+                freed: 0,
+                skipped: 1
+            }
+        );
+        assert!(fs::symlink_metadata(&exact).is_ok(), "still on disk");
+        fs::remove_file(&exact).expect("rm");
+    }
+
+    /// Sends one small temp file to the real Recycle Bin, so it only runs on
+    /// request: `cargo test -p quadrant-core -- --ignored recycles`.
+    #[test]
+    #[ignore]
+    fn recycles_a_big_old_download() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().join("Downloads");
+        let f = root.join("quadrant-recycle-test.iso");
+        write(&f, 2048);
+        age(&f, 100);
+        let (c, _) = clean_target(&recycle_target(&root), now_unix(), &Ctx::none());
+        assert_eq!(c.removed, 1);
+        assert!(!f.exists());
     }
 
     #[test]
