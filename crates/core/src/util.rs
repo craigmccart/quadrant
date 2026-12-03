@@ -122,7 +122,7 @@ pub fn file_kind(path: &Path) -> &'static str {
         | "go" | "rs" | "rb" | "php" | "swift" | "kt" | "json" | "xml" | "yml" | "yaml"
         | "toml" | "html" | "css" | "sql" | "sh" | "ps1" | "bat" | "pdb" | "obj" | "lib"
         | "rlib" | "o" => "Code",
-        "log" | "etl" | "dmp" | "tmp" | "bak" | "old" | "db" | "sqlite" | "dat" | "bin" => "System",
+        "log" | "etl" | "dmp" | "tmp" | "bak" | "old" | "db" | "sqlite" | "dat" => "System",
         _ => "Other",
     }
 }
@@ -160,5 +160,7 @@ mod tests {
         assert_eq!(file_kind(Path::new(r"C:\a\film.MKV")), "Video");
         assert_eq!(file_kind(Path::new(r"C:\a\setup.exe")), "Apps");
         assert_eq!(file_kind(Path::new(r"C:\a\noext")), "Other");
+        // Game data, firmware and model weights, not Windows' own files.
+        assert_eq!(file_kind(Path::new(r"C:\a\weights.bin")), "Other");
     }
 }

@@ -185,6 +185,8 @@ pub(crate) enum DeleteError {
     Io(io::Error),
     /// The check refused it. The text is shown to the user.
     Refused(&'static str),
+    /// The shell would not move it to the Recycle Bin, and it is still there.
+    Shell(String),
 }
 
 impl DeleteError {
@@ -192,6 +194,7 @@ impl DeleteError {
         match self {
             DeleteError::Refused(r) => (*r).to_string(),
             DeleteError::Io(e) => io_reason(e),
+            DeleteError::Shell(e) => format!("Could not move it to the Recycle Bin ({e})"),
         }
     }
 }
@@ -399,6 +402,39 @@ fn inspect(path: &Path) -> io::Result<(OwnedHandle, HandleInfo)> {
     Ok((handle, info))
 }
 
+/// Shown when the real path has a name the shell would read differently.
+pub(crate) const ODD_NAME: &str = "Its name is one Windows cannot recycle safely";
+
+/// Open `path` without following any link, show what we found to `check`,
+/// and move it to the Recycle Bin only if `check` agrees.
+///
+/// The shell recycles by path, so it cannot use our handle. Instead the
+/// shell is given the real path the handle resolved to, and the handle stays
+/// open until the shell has finished. Windows will not rename a folder while
+/// a file inside it is open, so nobody can swap a parent folder for a
+/// junction between the check and the move. A real path the shell would read
+/// differently (a trailing dot or space, a device name) is refused.
+pub(crate) fn recycle_checked<F>(path: &Path, check: F) -> Result<HandleInfo, DeleteError>
+where
+    F: FnOnce(&HandleInfo) -> Result<(), &'static str>,
+{
+    let (handle, info) = inspect(path).map_err(DeleteError::Io)?;
+    check(&info).map_err(DeleteError::Refused)?;
+    let real = plain_path(&info.final_path);
+    if !shell_safe(&real) {
+        return Err(DeleteError::Refused(ODD_NAME));
+    }
+    let result = trash::delete(&real);
+    drop(handle);
+    match result {
+        Ok(()) => Ok(info),
+        // The shell can report a problem after the file has gone, so the
+        // receipt goes by what is really on disk.
+        Err(_) if std::fs::symlink_metadata(&real).is_err() => Ok(info),
+        Err(e) => Err(DeleteError::Shell(e.to_string())),
+    }
+}
+
 /// `\\?\C:\x` as `C:\x` and `\\?\UNC\server\share` as `\\server\share`: the
 /// form the shell accepts.
 fn plain_path(path: &Path) -> PathBuf {
@@ -509,7 +545,6 @@ fn remove_one(t: &RemoveTarget, to_recycle_bin: bool, protector: &Protector) -> 
     const PROTECTED: &str = "Protected system location";
     const NOT_PLAIN: &str = "Not a plain file";
     const CHANGED: &str = "Changed since the scan";
-    const ODD_NAME: &str = "Its name is one Windows cannot recycle safely";
 
     if protector.is_protected(&t.path) {
         return Err(PROTECTED.into());
@@ -523,56 +558,28 @@ fn remove_one(t: &RemoveTarget, to_recycle_bin: bool, protector: &Protector) -> 
         return Err(CHANGED.into());
     }
 
-    if to_recycle_bin {
-        // The shell recycles by path, so the checks above could be raced: a
-        // parent folder swapped for a junction would point the same string at
-        // a different file. Open the file without following links, run the
-        // same checks through the handle, and recycle the real path the
-        // handle resolved to. Windows will not rename a folder while a file
-        // inside it is open, so holding the handle pins that path until the
-        // shell has moved the file.
-        let (handle, info) = inspect(&t.path).map_err(|e| io_reason(&e))?;
+    // The checks above go by the path string, so they could be raced: a
+    // parent folder swapped for a junction would point the same string at a
+    // different file. Both routes run the same checks again through a handle
+    // opened without following links, on the real path it resolved to.
+    let check = |info: &HandleInfo| {
         if is_dir_attr(info.attrs) || is_reparse(info.attrs) {
-            return Err(NOT_PLAIN.into());
+            return Err(NOT_PLAIN);
         }
         if protector.is_protected(&info.final_path) {
-            return Err(PROTECTED.into());
+            return Err(PROTECTED);
         }
         if info.bytes != t.bytes || info.modified != t.modified {
-            return Err(CHANGED.into());
+            return Err(CHANGED);
         }
-        let real = plain_path(&info.final_path);
-        if !shell_safe(&real) {
-            return Err(ODD_NAME.into());
-        }
-        let result = trash::delete(&real);
-        drop(handle);
-        match result {
-            Ok(()) => Ok(()),
-            // The shell can report a problem after the file has gone, so
-            // the receipt goes by what is really on disk.
-            Err(e) if std::fs::symlink_metadata(&real).is_err() => {
-                let _ = e;
-                Ok(())
-            }
-            Err(e) => Err(format!("Could not move it to the Recycle Bin ({e})")),
-        }
+        Ok(())
+    };
+    let result = if to_recycle_bin {
+        recycle_checked(&t.path, check)
     } else {
-        delete_checked(&t.path, |info| {
-            if is_dir_attr(info.attrs) || is_reparse(info.attrs) {
-                return Err(NOT_PLAIN);
-            }
-            if protector.is_protected(&info.final_path) {
-                return Err(PROTECTED);
-            }
-            if info.bytes != t.bytes || info.modified != t.modified {
-                return Err(CHANGED);
-            }
-            Ok(())
-        })
-        .map(|_| ())
-        .map_err(|e| e.reason())
-    }
+        delete_checked(&t.path, check)
+    };
+    result.map(|_| ()).map_err(|e| e.reason())
 }
 
 #[cfg(test)]

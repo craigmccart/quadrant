@@ -7,7 +7,8 @@ use windows::core::PCWSTR;
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-use crate::util::{hidden_command, wide};
+use crate::sysdir;
+use crate::util::wide;
 use crate::{Error, Result};
 
 /// Ids accepted by `open_known`.
@@ -26,23 +27,43 @@ pub const KNOWN_PAGES: &[&str] = &[
     "recycle-bin",
 ];
 
+/// What an id opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Target {
+    /// A URI Windows handles itself (`ms-settings:`, `windowsdefender:`,
+    /// `shell:`). Never a file name, so no folder is searched.
+    Uri(&'static str),
+    /// A file in the real System folder. Opened by full path, never by bare
+    /// name, so nothing planted beside Quadrant.exe can stand in for it.
+    SystemFile(&'static str),
+}
+
 /// The fixed target for each id. The caller's string is only a lookup key.
-fn target_for(id: &str) -> Option<&'static str> {
+fn target_for(id: &str) -> Option<Target> {
+    use Target::{SystemFile, Uri};
     Some(match id {
-        "windows-security" => "windowsdefender:",
-        "firewall" => "windowsdefender://network/",
-        "windows-update" => "ms-settings:windowsupdate",
-        "device-encryption" => "ms-settings:deviceencryption",
-        "uac" => "UserAccountControlSettings.exe",
-        "remote-desktop" => "ms-settings:remotedesktop",
-        "installed-apps" => "ms-settings:appsfeatures",
-        "startup-apps" => "ms-settings:startupapps",
-        "storage" => "ms-settings:storagesense",
-        "task-scheduler" => "taskschd.msc",
-        "startup-folder" => "shell:startup",
-        "recycle-bin" => "shell:RecycleBinFolder",
+        "windows-security" => Uri("windowsdefender:"),
+        "firewall" => Uri("windowsdefender://network/"),
+        "windows-update" => Uri("ms-settings:windowsupdate"),
+        "device-encryption" => Uri("ms-settings:deviceencryption"),
+        "uac" => SystemFile("UserAccountControlSettings.exe"),
+        "remote-desktop" => Uri("ms-settings:remotedesktop"),
+        "installed-apps" => Uri("ms-settings:appsfeatures"),
+        "startup-apps" => Uri("ms-settings:startupapps"),
+        "storage" => Uri("ms-settings:storagesense"),
+        "task-scheduler" => SystemFile("taskschd.msc"),
+        "startup-folder" => Uri("shell:startup"),
+        "recycle-bin" => Uri("shell:RecycleBinFolder"),
         _ => return None,
     })
+}
+
+/// The string handed to the shell for a target.
+fn resolve(target: Target) -> Result<String> {
+    match target {
+        Target::Uri(uri) => Ok(uri.to_string()),
+        Target::SystemFile(name) => Ok(sysdir::system_tool(name)?.to_string_lossy().into_owned()),
+    }
 }
 
 /// Open a Windows settings page, tool or folder by id. Unknown ids are an
@@ -50,8 +71,9 @@ fn target_for(id: &str) -> Option<&'static str> {
 pub fn open_known(id: &str) -> Result<()> {
     let target = target_for(id)
         .ok_or_else(|| Error::not_found("That Windows page is not one Quadrant knows."))?;
+    let target = resolve(target)?;
     let verb = wide("open");
-    let file = wide(target);
+    let file = wide(&target);
     // SAFETY: both strings are NUL-terminated buffers that outlive the call.
     let result = unsafe {
         ShellExecuteW(
@@ -101,9 +123,10 @@ pub fn reveal_in_explorer(path: &Path) -> Result<()> {
     let path = validate_reveal_path(path)?;
     // raw_arg passes the argument exactly as built (Explorer wants the quotes
     // after the comma). No shell is involved, and the path cannot contain a
-    // quote, so it cannot break out of its argument.
+    // quote, so it cannot break out of its argument. Explorer is started by
+    // its full path in the real Windows folder, never by bare name.
     use std::os::windows::process::CommandExt;
-    hidden_command("explorer.exe")
+    sysdir::command(&sysdir::explorer()?)
         .raw_arg(select_arg(&path))
         .spawn()
         .map(|_| ())
@@ -121,6 +144,29 @@ mod tests {
     fn every_known_page_has_a_target() {
         for id in KNOWN_PAGES {
             assert!(target_for(id).is_some(), "{id} has no target");
+        }
+    }
+
+    #[test]
+    fn targets_never_use_bare_file_names() {
+        let sys = sysdir::system_dir().unwrap();
+        for id in KNOWN_PAGES {
+            match target_for(id).unwrap() {
+                Target::Uri(uri) => {
+                    let scheme = uri.split(':').next().unwrap();
+                    assert!(
+                        matches!(scheme, "ms-settings" | "windowsdefender" | "shell"),
+                        "{id} uses an unexpected URI {uri}"
+                    );
+                    assert_eq!(resolve(Target::Uri(uri)).unwrap(), uri);
+                }
+                t @ Target::SystemFile(_) => {
+                    let full = PathBuf::from(resolve(t).unwrap());
+                    assert!(full.is_absolute(), "{id}: {}", full.display());
+                    assert_eq!(full.parent(), Some(sys.as_path()), "{id}");
+                    assert!(full.is_file(), "{id}: {} is missing", full.display());
+                }
+            }
         }
     }
 
