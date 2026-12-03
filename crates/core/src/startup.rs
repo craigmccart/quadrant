@@ -7,9 +7,7 @@
 use std::io;
 use std::path::PathBuf;
 
-use winreg::enums::{
-    RegType, KEY_READ, KEY_SET_VALUE, KEY_WOW64_64KEY, REG_BINARY,
-};
+use winreg::enums::{RegType, KEY_READ, KEY_SET_VALUE, KEY_WOW64_64KEY, REG_BINARY};
 use winreg::{RegKey, RegValue, HKCU, HKLM};
 
 use crate::model::{Scope, StartupItem, StartupSource};
@@ -129,7 +127,13 @@ fn scope_tag(scope: Scope) -> &'static str {
 
 /// Stable id: source, scope, view and the value or file name.
 fn make_id(loc: &Location, name: &str) -> String {
-    format!("{}|{}|{}|{}", source_tag(loc.source), scope_tag(loc.scope), loc.view, name)
+    format!(
+        "{}|{}|{}|{}",
+        source_tag(loc.source),
+        scope_tag(loc.scope),
+        loc.view,
+        name
+    )
 }
 
 // ── The 12-byte StartupApproved record ───────────────────────────────────────
@@ -169,7 +173,13 @@ fn filetime_now() -> u64 {
 fn write_approved(base: &RegKey, subkey: &str, value_name: &str, enabled: bool) -> io::Result<()> {
     let (key, _) = base.create_subkey_with_flags(subkey, KEY_SET_VALUE | KEY_WOW64_64KEY)?;
     let bytes = encode_approved(enabled, filetime_now());
-    key.set_raw_value(value_name, &RegValue { bytes: bytes.to_vec().into(), vtype: REG_BINARY })
+    key.set_raw_value(
+        value_name,
+        &RegValue {
+            bytes: bytes.to_vec().into(),
+            vtype: REG_BINARY,
+        },
+    )
 }
 
 /// Read one record. No key or no value means enabled.
@@ -240,7 +250,8 @@ fn registry_items(loc: &Location, out: &mut Vec<StartupItem>) {
         }
         let command = match value.vtype {
             RegType::REG_SZ | RegType::REG_EXPAND_SZ => {
-                winreg::types::FromRegValue::from_reg_value(&value).unwrap_or_else(|_| String::new())
+                winreg::types::FromRegValue::from_reg_value(&value)
+                    .unwrap_or_else(|_| String::new())
             }
             _ => continue,
         };
@@ -264,8 +275,12 @@ fn registry_items(loc: &Location, out: &mut Vec<StartupItem>) {
 }
 
 fn folder_items(loc: &Location, out: &mut Vec<StartupItem>) {
-    let Some(dir) = crate::util::expand_env(loc.path) else { return };
-    let Ok(entries) = std::fs::read_dir(&dir) else { return };
+    let Some(dir) = crate::util::expand_env(loc.path) else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return;
+    };
     let base = hive(loc.scope);
     for entry in entries.filter_map(|e| e.ok()) {
         let is_file = entry.file_type().map(|t| t.is_file()).unwrap_or(false);
@@ -312,7 +327,12 @@ pub fn list() -> Vec<StartupItem> {
             _ => registry_items(loc, &mut out),
         }
     }
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
+    out.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then(a.id.cmp(&b.id))
+    });
     out
 }
 
@@ -324,10 +344,9 @@ pub fn list() -> Vec<StartupItem> {
 /// Machine-wide items need administrator rights: `Error::Denied` without.
 pub fn set_enabled(id: &str, enabled: bool) -> Result<()> {
     let items = list();
-    let item = items
-        .iter()
-        .find(|i| i.id == id)
-        .ok_or_else(|| Error::not_found("That startup item is no longer there. Refresh the list."))?;
+    let item = items.iter().find(|i| i.id == id).ok_or_else(|| {
+        Error::not_found("That startup item is no longer there. Refresh the list.")
+    })?;
     if !item.can_toggle {
         return Err(Error::refused(
             "This item runs only once and Windows removes it by itself, so it cannot be switched off.",
@@ -336,8 +355,12 @@ pub fn set_enabled(id: &str, enabled: bool) -> Result<()> {
     let loc = LOCATIONS
         .iter()
         .find(|l| id.starts_with(&make_id(l, "")))
-        .ok_or_else(|| Error::not_found("That startup item is no longer there. Refresh the list."))?;
-    let list_name = loc.approved.ok_or_else(|| Error::refused("This item cannot be switched."))?;
+        .ok_or_else(|| {
+            Error::not_found("That startup item is no longer there. Refresh the list.")
+        })?;
+    let list_name = loc
+        .approved
+        .ok_or_else(|| Error::refused("This item cannot be switched."))?;
     // The value name is whatever follows the location prefix in the id.
     let value_name = &id[make_id(loc, "").len()..];
 
@@ -393,7 +416,10 @@ mod tests {
         assert_eq!(parse_target(r"rundll32.exe,foo bar"), "rundll32.exe");
         assert_eq!(parse_target(r"C:\a\script.cmd /q"), r"C:\a\script.cmd");
         assert_eq!(parse_target("   "), "");
-        assert_eq!(parse_target(r#""C:\unterminated\app.exe"#), r"C:\unterminated\app.exe");
+        assert_eq!(
+            parse_target(r#""C:\unterminated\app.exe"#),
+            r"C:\unterminated\app.exe"
+        );
 
         std::env::set_var("QUADRANT_STARTUP_TEST", r"C:\Expanded");
         assert_eq!(
@@ -430,10 +456,17 @@ mod tests {
         let _guard = Scratch(root.clone());
         let sub = format!(r"{root}\StartupApproved\Run");
 
-        assert!(read_approved(HKCU, &sub, "Example"), "missing means enabled");
+        assert!(
+            read_approved(HKCU, &sub, "Example"),
+            "missing means enabled"
+        );
         write_approved(HKCU, &sub, "Example", false).unwrap();
         assert!(!read_approved(HKCU, &sub, "Example"));
-        let raw = HKCU.open_subkey(&sub).unwrap().get_raw_value("Example").unwrap();
+        let raw = HKCU
+            .open_subkey(&sub)
+            .unwrap()
+            .get_raw_value("Example")
+            .unwrap();
         assert_eq!(raw.bytes.len(), 12);
         assert_eq!(raw.vtype, REG_BINARY);
         write_approved(HKCU, &sub, "Example", true).unwrap();
@@ -457,6 +490,9 @@ mod tests {
 
     #[test]
     fn unknown_id_is_not_found() {
-        assert!(matches!(set_enabled("run|user|64|no-such-thing-xyz", false), Err(Error::NotFound(_))));
+        assert!(matches!(
+            set_enabled("run|user|64|no-such-thing-xyz", false),
+            Err(Error::NotFound(_))
+        ));
     }
 }

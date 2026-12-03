@@ -48,12 +48,20 @@ fn target_for(id: &str) -> Option<&'static str> {
 /// Open a Windows settings page, tool or folder by id. Unknown ids are an
 /// `Error::NotFound`.
 pub fn open_known(id: &str) -> Result<()> {
-    let target = target_for(id).ok_or_else(|| Error::not_found("That Windows page is not one Quadrant knows."))?;
+    let target = target_for(id)
+        .ok_or_else(|| Error::not_found("That Windows page is not one Quadrant knows."))?;
     let verb = wide("open");
     let file = wide(target);
     // SAFETY: both strings are NUL-terminated buffers that outlive the call.
     let result = unsafe {
-        ShellExecuteW(None, PCWSTR(verb.as_ptr()), PCWSTR(file.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL)
+        ShellExecuteW(
+            None,
+            PCWSTR(verb.as_ptr()),
+            PCWSTR(file.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
     };
     // ShellExecuteW returns a fake HINSTANCE: anything above 32 is success.
     if result.0 as usize > 32 {
@@ -68,10 +76,16 @@ pub fn open_known(id: &str) -> Result<()> {
 fn validate_reveal_path(path: &Path) -> Result<PathBuf> {
     let text = path.to_string_lossy();
     if !path.is_absolute() || text.contains('"') {
-        return Err(Error::not_found(format!("{} is not a full path that exists", path.display())));
+        return Err(Error::not_found(format!(
+            "{} is not a full path that exists",
+            path.display()
+        )));
     }
     if !path.exists() {
-        return Err(Error::not_found(format!("{} no longer exists", path.display())));
+        return Err(Error::not_found(format!(
+            "{} no longer exists",
+            path.display()
+        )));
     }
     Ok(path.to_path_buf())
 }
@@ -123,10 +137,22 @@ mod tests {
     fn validates_reveal_paths() {
         let dir = tempfile::tempdir().unwrap();
         assert!(validate_reveal_path(dir.path()).is_ok());
-        assert!(matches!(validate_reveal_path(Path::new(r"relative\thing")), Err(Error::NotFound(_))));
-        assert!(matches!(validate_reveal_path(&dir.path().join("missing.txt")), Err(Error::NotFound(_))));
+        assert!(matches!(
+            validate_reveal_path(Path::new(r"relative\thing")),
+            Err(Error::NotFound(_))
+        ));
+        assert!(matches!(
+            validate_reveal_path(&dir.path().join("missing.txt")),
+            Err(Error::NotFound(_))
+        ));
         assert!(validate_reveal_path(Path::new("C:\\a\"b")).is_err());
-        assert!(matches!(reveal_in_explorer(Path::new("nope")), Err(Error::NotFound(_))));
-        assert_eq!(select_arg(Path::new(r"C:\A B\c.txt")), r#"/select,"C:\A B\c.txt""#);
+        assert!(matches!(
+            reveal_in_explorer(Path::new("nope")),
+            Err(Error::NotFound(_))
+        ));
+        assert_eq!(
+            select_arg(Path::new(r"C:\A B\c.txt")),
+            r#"/select,"C:\A B\c.txt""#
+        );
     }
 }

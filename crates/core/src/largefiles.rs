@@ -25,12 +25,24 @@ struct Candidate {
 }
 
 /// Fill in the display fields shared by large files and duplicates.
-pub(crate) fn found_file(id: u32, path: &Path, bytes: u64, modified: Option<i64>, protector: &Protector) -> FoundFile {
+pub(crate) fn found_file(
+    id: u32,
+    path: &Path,
+    bytes: u64,
+    modified: Option<i64>,
+    protector: &Protector,
+) -> FoundFile {
     FoundFile {
         id,
         path: path.to_string_lossy().into_owned(),
-        name: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-        dir: path.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+        name: path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        dir: path
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default(),
         bytes,
         modified,
         kind: file_kind(path).to_string(),
@@ -49,7 +61,8 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Lar
     let total = AtomicU64::new(0);
     // Only the biggest `cap` are kept, in a min-heap. Once it is full, `floor`
     // lets most files skip the lock entirely.
-    let heap: Mutex<BinaryHeap<Reverse<Candidate>>> = Mutex::new(BinaryHeap::with_capacity(cap + 1));
+    let heap: Mutex<BinaryHeap<Reverse<Candidate>>> =
+        Mutex::new(BinaryHeap::with_capacity(cap + 1));
     let floor = AtomicU64::new(0);
     let full = AtomicBool::new(false);
 
@@ -70,7 +83,11 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Lar
             return;
         }
         let mut h = heap.lock().unwrap_or_else(|e| e.into_inner());
-        h.push(Reverse(Candidate { bytes, path: path.to_path_buf(), modified: modified_unix(meta) }));
+        h.push(Reverse(Candidate {
+            bytes,
+            path: path.to_path_buf(),
+            modified: modified_unix(meta),
+        }));
         if h.len() > cap {
             h.pop();
         }
@@ -88,8 +105,12 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Lar
     tally.finish();
 
     let protector = Protector::from_env();
-    let mut kept: Vec<Candidate> =
-        heap.into_inner().unwrap_or_else(|e| e.into_inner()).into_iter().map(|r| r.0).collect();
+    let mut kept: Vec<Candidate> = heap
+        .into_inner()
+        .unwrap_or_else(|e| e.into_inner())
+        .into_iter()
+        .map(|r| r.0)
+        .collect();
     kept.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.path.cmp(&b.path)));
     let files: Vec<FoundFile> = kept
         .iter()
@@ -117,12 +138,22 @@ pub fn removal_targets(scan: &LargeScan, ids: &[u32]) -> Result<Vec<RemoveTarget
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for id in ids {
-        let f = by_id.get(id).ok_or_else(|| Error::not_found("That file is no longer in the results."))?;
+        let f = by_id
+            .get(id)
+            .ok_or_else(|| Error::not_found("That file is no longer in the results."))?;
         if f.protected || protector.is_protected(Path::new(&f.path)) {
-            return Err(Error::refused(format!("{} is in a protected system location", f.name)));
+            return Err(Error::refused(format!(
+                "{} is in a protected system location",
+                f.name
+            )));
         }
         if seen.insert(*id) {
-            out.push(RemoveTarget { id: f.id, path: PathBuf::from(&f.path), bytes: f.bytes, modified: f.modified });
+            out.push(RemoveTarget {
+                id: f.id,
+                path: PathBuf::from(&f.path),
+                bytes: f.bytes,
+                modified: f.modified,
+            });
         }
     }
     Ok(out)
@@ -131,8 +162,8 @@ pub fn removal_targets(scan: &LargeScan, ids: &[u32]) -> Result<Vec<RemoveTarget
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fsops::test_util::{make_junction, write};
     use crate::fsops::remove_files;
+    use crate::fsops::test_util::{make_junction, write};
 
     #[test]
     fn min_size_cap_and_order() {
@@ -144,10 +175,16 @@ mod tests {
         assert_eq!(s.total_count, 4);
         assert_eq!(s.total_bytes, 14_000);
         assert!(s.truncated);
-        assert_eq!(s.files.iter().map(|f| f.bytes).collect::<Vec<_>>(), vec![5000, 4000, 3000]);
+        assert_eq!(
+            s.files.iter().map(|f| f.bytes).collect::<Vec<_>>(),
+            vec![5000, 4000, 3000]
+        );
         let ids: HashSet<_> = s.files.iter().map(|f| f.id).collect();
         assert_eq!(ids.len(), 3);
-        assert!(s.files.iter().all(|f| !f.protected && f.name.ends_with(".bin") && !f.dir.is_empty()));
+        assert!(s
+            .files
+            .iter()
+            .all(|f| !f.protected && f.name.ends_with(".bin") && !f.dir.is_empty()));
 
         let all = scan(dir.path(), 1000, &Ctx::none()).expect("scan");
         assert!(!all.truncated);
@@ -177,7 +214,10 @@ mod tests {
         let id = s.files[0].id;
         let targets = removal_targets(&s, &[id, id]).expect("targets");
         assert_eq!(targets.len(), 1);
-        assert!(matches!(removal_targets(&s, &[999]), Err(Error::NotFound(_))));
+        assert!(matches!(
+            removal_targets(&s, &[999]),
+            Err(Error::NotFound(_))
+        ));
 
         // Changed since the scan: skipped by remove_files.
         write(&dir.path().join("a.bin"), 3_000);
@@ -187,7 +227,13 @@ mod tests {
         assert!(dir.path().join("a.bin").exists());
 
         let win = crate::util::expand_env("%SystemRoot%").expect("SystemRoot");
-        s.files.push(found_file(77, &win.join("explorer.exe"), 1, None, &Protector::from_env()));
+        s.files.push(found_file(
+            77,
+            &win.join("explorer.exe"),
+            1,
+            None,
+            &Protector::from_env(),
+        ));
         assert!(s.files.last().is_some_and(|f| f.protected));
         assert!(matches!(removal_targets(&s, &[77]), Err(Error::Refused(_))));
     }

@@ -70,7 +70,11 @@ struct Entry {
 }
 
 fn read_entry(key: &RegKey, subkey: &str) -> Entry {
-    let s = |n: &str| key.get_value::<String, _>(n).map(|v| v.trim().to_string()).unwrap_or_default();
+    let s = |n: &str| {
+        key.get_value::<String, _>(n)
+            .map(|v| v.trim().to_string())
+            .unwrap_or_default()
+    };
     let d = |n: &str| key.get_value::<u32, _>(n).ok();
     Entry {
         subkey: subkey.to_string(),
@@ -155,7 +159,9 @@ fn read_all() -> Vec<(String, Scope, Entry)> {
             continue;
         };
         for sub in root.enum_keys().filter_map(|k| k.ok()) {
-            let Ok(key) = root.open_subkey_with_flags(&sub, KEY_READ) else { continue };
+            let Ok(key) = root.open_subkey_with_flags(&sub, KEY_READ) else {
+                continue;
+            };
             let e = read_entry(&key, &sub);
             if !is_listed(&e) {
                 continue;
@@ -178,7 +184,10 @@ pub fn list() -> Vec<Program> {
         .map(|(id, scope, e)| Program {
             id,
             can_uninstall: uninstall_command(&e).is_some(),
-            size_bytes: e.estimated_kb.filter(|kb| *kb > 0).map(|kb| u64::from(kb) * 1024),
+            size_bytes: e
+                .estimated_kb
+                .filter(|kb| *kb > 0)
+                .map(|kb| u64::from(kb) * 1024),
             installed_on: format_install_date(&e.install_date),
             name: e.name,
             publisher: e.publisher,
@@ -187,7 +196,12 @@ pub fn list() -> Vec<Program> {
             scope,
         })
         .collect();
-    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then(a.id.cmp(&b.id)));
+    out.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then(a.id.cmp(&b.id))
+    });
     out
 }
 
@@ -244,9 +258,8 @@ pub fn uninstall(id: &str) -> Result<()> {
             entry.name
         )));
     }
-    let command = uninstall_command(&entry).ok_or_else(|| {
-        Error::refused(format!("{} does not offer an uninstaller.", entry.name))
-    })?;
+    let command = uninstall_command(&entry)
+        .ok_or_else(|| Error::refused(format!("{} does not offer an uninstaller.", entry.name)))?;
     match create_process(&command) {
         Ok(()) => Ok(()),
         Err(code) if code == ERROR_ELEVATION_REQUIRED.0 => shell_execute(&command, &entry.name),
@@ -262,7 +275,10 @@ fn create_process(command: &str) -> std::result::Result<(), u32> {
     // CreateProcessW may write into the command line buffer, so it must be a
     // private, mutable, NUL-terminated copy.
     let mut cmd_w = wide(command);
-    let si = STARTUPINFOW { cb: std::mem::size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+    let si = STARTUPINFOW {
+        cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
     let mut pi = PROCESS_INFORMATION::default();
     // SAFETY: every pointer is to a live local that outlives the call; the
     // command buffer is NUL-terminated and mutable as the API needs.
@@ -305,7 +321,11 @@ fn shell_execute(command: &str, name: &str) -> Result<()> {
         fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
         lpVerb: PCWSTR(verb_w.as_ptr()),
         lpFile: PCWSTR(file_w.as_ptr()),
-        lpParameters: if params.is_empty() { PCWSTR::null() } else { PCWSTR(params_w.as_ptr()) },
+        lpParameters: if params.is_empty() {
+            PCWSTR::null()
+        } else {
+            PCWSTR(params_w.as_ptr())
+        },
         nShow: SW_SHOWNORMAL.0,
         ..Default::default()
     };
@@ -320,7 +340,9 @@ fn shell_execute(command: &str, name: &str) -> Result<()> {
             Ok(())
         }
         Err(e) if (e.code().0 as u32) & 0xFFFF == ERROR_CANCELLED.0 => Err(Error::Cancelled),
-        Err(_) => Err(Error::msg(format!("Windows could not start the uninstaller for {name}."))),
+        Err(_) => Err(Error::msg(format!(
+            "Windows could not start the uninstaller for {name}."
+        ))),
     }
 }
 
@@ -329,7 +351,11 @@ mod tests {
     use super::*;
 
     fn entry() -> Entry {
-        Entry { name: "App".into(), subkey: "App".into(), ..Default::default() }
+        Entry {
+            name: "App".into(),
+            subkey: "App".into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -343,12 +369,30 @@ mod tests {
     #[test]
     fn filters_like_installed_apps() {
         assert!(is_listed(&entry()));
-        assert!(!is_listed(&Entry { name: String::new(), ..entry() }));
-        assert!(!is_listed(&Entry { system_component: true, ..entry() }));
-        assert!(!is_listed(&Entry { has_parent: true, ..entry() }));
-        assert!(!is_listed(&Entry { release_type: "Security Update".into(), ..entry() }));
-        assert!(!is_listed(&Entry { release_type: "Hotfix".into(), ..entry() }));
-        assert!(is_listed(&Entry { release_type: "Application".into(), ..entry() }));
+        assert!(!is_listed(&Entry {
+            name: String::new(),
+            ..entry()
+        }));
+        assert!(!is_listed(&Entry {
+            system_component: true,
+            ..entry()
+        }));
+        assert!(!is_listed(&Entry {
+            has_parent: true,
+            ..entry()
+        }));
+        assert!(!is_listed(&Entry {
+            release_type: "Security Update".into(),
+            ..entry()
+        }));
+        assert!(!is_listed(&Entry {
+            release_type: "Hotfix".into(),
+            ..entry()
+        }));
+        assert!(is_listed(&Entry {
+            release_type: "Application".into(),
+            ..entry()
+        }));
     }
 
     #[test]
@@ -369,17 +413,36 @@ mod tests {
             uninstall_string: "MsiExec.exe /I{whatever}".into(),
             ..entry()
         };
-        assert_eq!(uninstall_command(&msi), Some(format!("msiexec.exe /x {code}")));
+        assert_eq!(
+            uninstall_command(&msi),
+            Some(format!("msiexec.exe /x {code}"))
+        );
 
-        let plain = Entry { uninstall_string: r#""C:\App\unins000.exe""#.into(), ..entry() };
-        assert_eq!(uninstall_command(&plain), Some(r#""C:\App\unins000.exe""#.into()));
+        let plain = Entry {
+            uninstall_string: r#""C:\App\unins000.exe""#.into(),
+            ..entry()
+        };
+        assert_eq!(
+            uninstall_command(&plain),
+            Some(r#""C:\App\unins000.exe""#.into())
+        );
 
-        assert_eq!(uninstall_command(&Entry { no_remove: true, ..plain.clone() }), None);
+        assert_eq!(
+            uninstall_command(&Entry {
+                no_remove: true,
+                ..plain.clone()
+            }),
+            None
+        );
         assert_eq!(uninstall_command(&entry()), None);
 
         // A Windows Installer flag on a key that is not a product code falls
         // back to the registered string rather than inventing a command.
-        let odd = Entry { windows_installer: true, uninstall_string: "x.exe".into(), ..entry() };
+        let odd = Entry {
+            windows_installer: true,
+            uninstall_string: "x.exe".into(),
+            ..entry()
+        };
         assert_eq!(uninstall_command(&odd), Some("x.exe".into()));
     }
 
@@ -401,8 +464,14 @@ mod tests {
             split_program(r"C:\Program Files\App\unins.exe /S /x"),
             (r"C:\Program Files\App\unins.exe".into(), "/S /x".into())
         );
-        assert_eq!(split_program("msiexec.exe /x {A}"), ("msiexec.exe".into(), "/x {A}".into()));
-        assert_eq!(split_program(r"C:\a\b.cmd"), (r"C:\a\b.cmd".into(), String::new()));
+        assert_eq!(
+            split_program("msiexec.exe /x {A}"),
+            ("msiexec.exe".into(), "/x {A}".into())
+        );
+        assert_eq!(
+            split_program(r"C:\a\b.cmd"),
+            (r"C:\a\b.cmd".into(), String::new())
+        );
     }
 
     #[test]
@@ -417,6 +486,9 @@ mod tests {
     #[test]
     fn unknown_id_is_not_found() {
         // Never reaches an uninstaller: the id matches nothing.
-        assert!(matches!(uninstall("hkcu|no-such-program-xyz"), Err(Error::NotFound(_))));
+        assert!(matches!(
+            uninstall("hkcu|no-such-program-xyz"),
+            Err(Error::NotFound(_))
+        ));
     }
 }

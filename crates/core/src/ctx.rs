@@ -22,7 +22,10 @@ impl<'a> Ctx<'a> {
 
     /// No progress reporting and never cancelled. For tests and quick calls.
     pub fn none() -> Ctx<'static> {
-        Ctx { progress: &ignore, cancel: &NEVER }
+        Ctx {
+            progress: &ignore,
+            cancel: &NEVER,
+        }
     }
 
     /// The same cancel flag with a different progress sink. Used to wrap a
@@ -31,7 +34,10 @@ impl<'a> Ctx<'a> {
     where
         'a: 'b,
     {
-        Ctx { progress, cancel: self.cancel }
+        Ctx {
+            progress,
+            cancel: self.cancel,
+        }
     }
 
     /// True once the user has asked to stop. Check this inside loops.
@@ -46,7 +52,10 @@ impl<'a> Ctx<'a> {
 
     /// Report a plain status line, e.g. "Scanning Chrome cache".
     pub fn status(&self, message: impl Into<String>) {
-        self.report(Progress { message: message.into(), ..Progress::default() })
+        self.report(Progress {
+            message: message.into(),
+            ..Progress::default()
+        })
     }
 
     /// Report a status line with a known fraction complete (0.0 to 1.0).
@@ -60,6 +69,11 @@ impl<'a> Ctx<'a> {
 
     /// Report running totals while walking the disk.
     pub fn tally(&self, message: impl Into<String>, items: u64, bytes: u64) {
-        self.report(Progress { message: message.into(), fraction: None, items, bytes })
+        self.report(Progress {
+            message: message.into(),
+            fraction: None,
+            items,
+            bytes,
+        })
     }
 }

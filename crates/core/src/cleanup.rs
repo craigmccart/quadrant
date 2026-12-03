@@ -28,8 +28,8 @@ use winreg::enums::{HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE};
 use winreg::RegKey;
 
 use crate::fsops::{
-    delete_checked, is_dir_attr, is_reparse, key_starts_with, key_strictly_inside,
-    local_bytes, path_key, HandleInfo,
+    delete_checked, is_dir_attr, is_reparse, key_starts_with, key_strictly_inside, local_bytes,
+    path_key, HandleInfo,
 };
 use crate::model::{
     Area, CategoryFiles, CleanCategory, CleanItemResult, CleanOptions, CleanReport, CleanScan,
@@ -92,11 +92,25 @@ struct Spec {
 }
 
 const fn contents(template: &'static str, base: Base) -> Spec {
-    Spec { template, base, shape: Shape::Contents, matcher: Match::Any, age: Age::None, min_bytes: 0 }
+    Spec {
+        template,
+        base,
+        shape: Shape::Contents,
+        matcher: Match::Any,
+        age: Age::None,
+        min_bytes: 0,
+    }
 }
 
 const fn top(template: &'static str, base: Base, matcher: Match) -> Spec {
-    Spec { template, base, shape: Shape::Top, matcher, age: Age::None, min_bytes: 0 }
+    Spec {
+        template,
+        base,
+        shape: Shape::Top,
+        matcher,
+        age: Age::None,
+        min_bytes: 0,
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -154,10 +168,22 @@ const MB: u64 = 1024 * 1024;
 
 const CRASH_SPECS: &[Spec] = &[
     contents(r"%LOCALAPPDATA%\CrashDumps", Base::User),
-    contents(r"%LOCALAPPDATA%\Microsoft\Windows\WER\ReportArchive", Base::User),
-    contents(r"%LOCALAPPDATA%\Microsoft\Windows\WER\ReportQueue", Base::User),
-    contents(r"%ProgramData%\Microsoft\Windows\WER\ReportArchive", Base::Machine),
-    contents(r"%ProgramData%\Microsoft\Windows\WER\ReportQueue", Base::Machine),
+    contents(
+        r"%LOCALAPPDATA%\Microsoft\Windows\WER\ReportArchive",
+        Base::User,
+    ),
+    contents(
+        r"%LOCALAPPDATA%\Microsoft\Windows\WER\ReportQueue",
+        Base::User,
+    ),
+    contents(
+        r"%ProgramData%\Microsoft\Windows\WER\ReportArchive",
+        Base::Machine,
+    ),
+    contents(
+        r"%ProgramData%\Microsoft\Windows\WER\ReportQueue",
+        Base::Machine,
+    ),
     contents(r"%SystemRoot%\Minidump", Base::Machine),
     Spec {
         template: r"%SystemRoot%\MEMORY.DMP",
@@ -546,14 +572,14 @@ const SYSTEM_FOLDERS: &[&str] = &[
 /// system folder. If `%TEMP%` points at `C:\` or the profile, the category
 /// simply does not appear.
 fn root_is_safe(root: &Path, base: Base, env: Env) -> bool {
-    let Some(key) = path_key(root) else { return false };
+    let Some(key) = path_key(root) else {
+        return false;
+    };
     let depth = key.len() - 1;
     let deep_enough = match base {
         Base::User => depth >= 3,
         Base::Machine => depth >= 2,
-        Base::Temp => {
-            depth >= 3 || (depth >= 1 && matches!(key[depth].as_str(), "temp" | "tmp"))
-        }
+        Base::Temp => depth >= 3 || (depth >= 1 && matches!(key[depth].as_str(), "temp" | "tmp")),
     };
     if !deep_enough {
         return false;
@@ -607,7 +633,13 @@ fn min_age(age: Age, opts: CleanOptions) -> Option<i64> {
     }
 }
 
-fn spec_target(spec: &Spec, root: PathBuf, opts: CleanOptions, recycle: bool, env: Env) -> Option<Target> {
+fn spec_target(
+    spec: &Spec,
+    root: PathBuf,
+    opts: CleanOptions,
+    recycle: bool,
+    env: Env,
+) -> Option<Target> {
     if !root_is_safe(&root, spec.base, env) {
         return None;
     }
@@ -629,7 +661,9 @@ fn spec_target(spec: &Spec, root: PathBuf, opts: CleanOptions, recycle: bool, en
 
 /// Real subfolders of `dir` whose names pass `keep`. Links are skipped.
 fn subfolders(dir: &Path, keep: impl Fn(&str) -> bool) -> Vec<PathBuf> {
-    let Ok(read) = fs::read_dir(dir) else { return Vec::new() };
+    let Ok(read) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
     let mut out: Vec<PathBuf> = read
         .flatten()
         .filter(|e| {
@@ -651,7 +685,9 @@ fn targets(def: &Def, opts: CleanOptions, env: Env) -> Vec<Target> {
     match def.source {
         Source::Paths(specs) => specs
             .iter()
-            .filter_map(|s| expand(s.template, env).and_then(|r| spec_target(s, r, opts, recycle, env)))
+            .filter_map(|s| {
+                expand(s.template, env).and_then(|r| spec_target(s, r, opts, recycle, env))
+            })
             .collect(),
         Source::UserTemp => {
             let spec = Spec {
@@ -668,10 +704,14 @@ fn targets(def: &Def, opts: CleanOptions, env: Env) -> Vec<Target> {
                 Some(t) => Some(t),
                 None => expand(r"%LOCALAPPDATA%\Temp", env),
             };
-            root.and_then(|r| spec_target(&spec, r, opts, recycle, env)).into_iter().collect()
+            root.and_then(|r| spec_target(&spec, r, opts, recycle, env))
+                .into_iter()
+                .collect()
         }
         Source::Chromium(user_data) => {
-            let Some(base) = expand(user_data, env) else { return Vec::new() };
+            let Some(base) = expand(user_data, env) else {
+                return Vec::new();
+            };
             if !root_is_safe(&base, Base::User, env) || !is_real_dir(&base) {
                 return Vec::new();
             }
@@ -734,7 +774,10 @@ fn newest(created: Option<i64>, modified: Option<i64>) -> Option<i64> {
 }
 
 fn meta_newest(meta: &fs::Metadata) -> Option<i64> {
-    newest(meta.created().ok().map(to_unix), meta.modified().ok().map(to_unix))
+    newest(
+        meta.created().ok().map(to_unix),
+        meta.modified().ok().map(to_unix),
+    )
 }
 
 /// True when the age rule allows removal. An unknown time counts as new.
@@ -747,7 +790,11 @@ fn old_enough(newest: Option<i64>, min_age_secs: Option<i64>, now: i64) -> bool 
 
 fn name_matches(matcher: Match, name: &str) -> bool {
     let lower = name.to_lowercase();
-    let ext = Path::new(&lower).extension().and_then(|e| e.to_str()).unwrap_or("").to_string();
+    let ext = Path::new(&lower)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_string();
     match matcher {
         Match::Any => true,
         Match::Ext(list) => list.contains(&ext.as_str()),
@@ -766,7 +813,11 @@ fn collect(t: &Target, now: i64, ctx: &Ctx) -> Collected {
     if t.shape == Shape::File {
         if let Ok(meta) = fs::symlink_metadata(&t.root) {
             let attrs = meta.file_attributes();
-            let bytes = if is_reparse(attrs) { 0 } else { local_bytes(attrs, meta.len()) };
+            let bytes = if is_reparse(attrs) {
+                0
+            } else {
+                local_bytes(attrs, meta.len())
+            };
             if !is_dir_attr(attrs)
                 && bytes >= t.min_bytes
                 && old_enough(meta_newest(&meta), t.min_age_secs, now)
@@ -784,7 +835,9 @@ fn collect(t: &Target, now: i64, ctx: &Ctx) -> Collected {
     let mut stack = vec![(t.root.clone(), 0usize)];
     let mut seen = 0u32;
     while let Some((dir, depth)) = stack.pop() {
-        let Ok(read) = fs::read_dir(&dir) else { continue };
+        let Ok(read) = fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in read.flatten() {
             seen = seen.wrapping_add(1);
             if seen.is_multiple_of(512) && ctx.cancelled() {
@@ -815,11 +868,19 @@ fn collect(t: &Target, now: i64, ctx: &Ctx) -> Collected {
             if !name_matches(t.matcher, &entry.file_name().to_string_lossy()) {
                 continue;
             }
-            let bytes = if link { 0 } else { local_bytes(attrs, meta.len()) };
+            let bytes = if link {
+                0
+            } else {
+                local_bytes(attrs, meta.len())
+            };
             if bytes < t.min_bytes || !old_enough(meta_newest(&meta), t.min_age_secs, now) {
                 continue;
             }
-            out.items.push(Item { path, bytes, modified: crate::util::modified_unix(&meta) });
+            out.items.push(Item {
+                path,
+                bytes,
+                modified: crate::util::modified_unix(&meta),
+            });
         }
     }
     out
@@ -845,7 +906,13 @@ fn lexically_allowed(t: &Target, root_key: &[String], path: &Path) -> bool {
     }
 }
 
-fn remove_item(t: &Target, root_key: &[String], canon_key: &[String], item: &Item, now: i64) -> bool {
+fn remove_item(
+    t: &Target,
+    root_key: &[String],
+    canon_key: &[String],
+    item: &Item,
+    now: i64,
+) -> bool {
     if !lexically_allowed(t, root_key, &item.path) {
         return false;
     }
@@ -858,7 +925,9 @@ fn remove_item(t: &Target, root_key: &[String], canon_key: &[String], item: &Ite
     if t.recycle {
         // The Recycle Bin path cannot use our handle, so check the entry
         // again as late as possible, and the real folder it sits in.
-        let Ok(meta) = fs::symlink_metadata(&item.path) else { return false };
+        let Ok(meta) = fs::symlink_metadata(&item.path) else {
+            return false;
+        };
         let attrs = meta.file_attributes();
         if is_dir_attr(attrs) || is_reparse(attrs) {
             return false;
@@ -885,8 +954,13 @@ fn remove_item(t: &Target, root_key: &[String], canon_key: &[String], item: &Ite
         if is_dir_attr(info.attrs) && !link {
             return Err("Not a plain file");
         }
-        let bytes = if link { 0 } else { local_bytes(info.attrs, info.bytes) };
-        if bytes < t.min_bytes || !old_enough(newest(info.created, info.modified), t.min_age_secs, now)
+        let bytes = if link {
+            0
+        } else {
+            local_bytes(info.attrs, info.bytes)
+        };
+        if bytes < t.min_bytes
+            || !old_enough(newest(info.created, info.modified), t.min_age_secs, now)
         {
             return Err("Too new");
         }
@@ -899,7 +973,9 @@ fn remove_item(t: &Target, root_key: &[String], canon_key: &[String], item: &Ite
 /// stopped because of a cancel.
 fn clean_target(t: &Target, now: i64, ctx: &Ctx) -> (Counts, bool) {
     let mut counts = Counts::default();
-    let Some(root_key) = path_key(&t.root) else { return (counts, false) };
+    let Some(root_key) = path_key(&t.root) else {
+        return (counts, false);
+    };
     let Some(canon_key) = fs::canonicalize(&t.root).ok().and_then(|p| path_key(&p)) else {
         return (counts, false);
     };
@@ -974,18 +1050,32 @@ fn empty_recycle_bin() -> Counts {
     // SAFETY: no window handle and a null root (every drive) are valid
     // arguments. The flags stop any dialog, progress window or sound.
     let ok = unsafe {
-        SHEmptyRecycleBinW(None, PCWSTR::null(), SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND)
+        SHEmptyRecycleBinW(
+            None,
+            PCWSTR::null(),
+            SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND,
+        )
     }
     .is_ok();
     if ok {
-        Counts { removed: count, freed: bytes, skipped: 0 }
+        Counts {
+            removed: count,
+            freed: bytes,
+            skipped: 0,
+        }
     } else {
-        Counts { removed: 0, freed: 0, skipped: count }
+        Counts {
+            removed: 0,
+            freed: 0,
+            skipped: count,
+        }
     }
 }
 
 fn registry_value_count(subkey: &str) -> Option<u64> {
-    let key = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(subkey, KEY_QUERY_VALUE).ok()?;
+    let key = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(subkey, KEY_QUERY_VALUE)
+        .ok()?;
     key.query_info().ok().map(|i| u64::from(i.values))
 }
 
@@ -993,14 +1083,20 @@ fn registry_value_count(subkey: &str) -> Option<u64> {
 /// itself stays. Any other key is refused before anything is opened.
 fn clear_registry_values(subkey: &str) -> Result<Counts> {
     if !REGISTRY_KEYS.contains(&subkey) {
-        return Err(Error::refused("That registry key is not on the cleaner's list."));
+        return Err(Error::refused(
+            "That registry key is not on the cleaner's list.",
+        ));
     }
     let Ok(key) = RegKey::predef(HKEY_CURRENT_USER)
         .open_subkey_with_flags(subkey, KEY_QUERY_VALUE | KEY_SET_VALUE)
     else {
         return Ok(Counts::default());
     };
-    let names: Vec<_> = key.enum_values_os_string().flatten().map(|(name, _)| name).collect();
+    let names: Vec<_> = key
+        .enum_values_os_string()
+        .flatten()
+        .map(|(name, _)| name)
+        .collect();
     let mut counts = Counts::default();
     for name in names {
         if key.delete_value(&name).is_ok() {
@@ -1048,7 +1144,9 @@ pub fn scan(area: Area, opts: CleanOptions, ctx: &Ctx) -> Result<CleanScan> {
             return Err(Error::Cancelled);
         }
         ctx.status(format!("Scanning {}", def.label));
-        let Some((bytes, item_count)) = measure(def, opts, now, ctx) else { continue };
+        let Some((bytes, item_count)) = measure(def, opts, now, ctx) else {
+            continue;
+        };
         if ctx.cancelled() {
             return Err(Error::Cancelled);
         }
@@ -1073,7 +1171,11 @@ pub fn scan(area: Area, opts: CleanOptions, ctx: &Ctx) -> Result<CleanScan> {
     Ok(CleanScan {
         area,
         total_bytes: categories.iter().map(|c| c.bytes).sum(),
-        safe_bytes: categories.iter().filter(|c| c.risk == Risk::Safe).map(|c| c.bytes).sum(),
+        safe_bytes: categories
+            .iter()
+            .filter(|c| c.risk == Risk::Safe)
+            .map(|c| c.bytes)
+            .sum(),
         total_items: categories.iter().map(|c| c.item_count).sum(),
         categories,
         scanned_at: now_unix(),
@@ -1084,23 +1186,34 @@ pub fn scan(area: Area, opts: CleanOptions, ctx: &Ctx) -> Result<CleanScan> {
 /// The files behind one category, biggest first, at most `limit` of them.
 /// Errors with `Error::NotFound` for an unknown id.
 pub fn list_files(id: &str, opts: CleanOptions, limit: usize) -> Result<CategoryFiles> {
-    let def = find_def(id).ok_or_else(|| Error::not_found(format!("No cleaner category called {id}")))?;
+    let def =
+        find_def(id).ok_or_else(|| Error::not_found(format!("No cleaner category called {id}")))?;
     let mut files = Vec::new();
     if def.can_list() {
         let now = now_unix();
         for t in targets(def, opts, &real_env) {
-            files.extend(collect(&t, now, &Ctx::none()).items.into_iter().map(|i| FileEntry {
-                path: i.path.to_string_lossy().into_owned(),
-                bytes: i.bytes,
-                modified: i.modified,
-            }));
+            files.extend(
+                collect(&t, now, &Ctx::none())
+                    .items
+                    .into_iter()
+                    .map(|i| FileEntry {
+                        path: i.path.to_string_lossy().into_owned(),
+                        bytes: i.bytes,
+                        modified: i.modified,
+                    }),
+            );
         }
     }
     files.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.path.cmp(&b.path)));
     let total_items = files.len() as u64;
     let truncated = files.len() > limit;
     files.truncate(limit);
-    Ok(CategoryFiles { id: def.id.to_string(), files, total_items, truncated })
+    Ok(CategoryFiles {
+        id: def.id.to_string(),
+        files,
+        total_items,
+        truncated,
+    })
 }
 
 /// Check every id before anything is touched. Duplicates are dropped. The
@@ -1110,9 +1223,13 @@ fn validate(area: Area, ids: &[String]) -> Result<Vec<&'static Def>> {
     let mut seen = HashSet::new();
     let mut defs = Vec::new();
     for id in ids {
-        let def = find_def(id).ok_or_else(|| Error::refused(format!("{id} is not a cleaner category")))?;
+        let def = find_def(id)
+            .ok_or_else(|| Error::refused(format!("{id} is not a cleaner category")))?;
         if def.area != area {
-            return Err(Error::refused(format!("{} does not belong to this cleaner", def.label)));
+            return Err(Error::refused(format!(
+                "{} does not belong to this cleaner",
+                def.label
+            )));
         }
         if seen.insert(def.id) {
             defs.push(def);
@@ -1184,7 +1301,12 @@ mod tests {
     use super::*;
     use crate::fsops::test_util::{age, keep_open_exclusive, make_junction, write};
 
-    fn folder_target(root: &Path, shape: Shape, matcher: Match, min_age_secs: Option<i64>) -> Target {
+    fn folder_target(
+        root: &Path,
+        shape: Shape,
+        matcher: Match,
+        min_age_secs: Option<i64>,
+    ) -> Target {
         Target {
             root: root.to_path_buf(),
             shape,
@@ -1205,9 +1327,20 @@ mod tests {
         let t = folder_target(&root, Shape::Contents, Match::Any, None);
         let (c, cancelled) = clean_target(&t, now_unix(), &Ctx::none());
         assert!(!cancelled);
-        assert_eq!(c, Counts { removed: 3, freed: 175, skipped: 0 });
+        assert_eq!(
+            c,
+            Counts {
+                removed: 3,
+                freed: 175,
+                skipped: 0
+            }
+        );
         assert!(root.is_dir(), "the root itself must survive");
-        assert_eq!(fs::read_dir(&root).expect("read").count(), 0, "empty folders tidied away");
+        assert_eq!(
+            fs::read_dir(&root).expect("read").count(),
+            0,
+            "empty folders tidied away"
+        );
     }
 
     #[test]
@@ -1252,7 +1385,9 @@ mod tests {
         age(&old_dir, 3);
         age(&mixed, 3);
 
-        let opts = CleanOptions { temp_min_age_hours: 24 };
+        let opts = CleanOptions {
+            temp_min_age_hours: 24,
+        };
         let t = folder_target(&root, Shape::Contents, Match::Any, min_age(Age::Temp, opts));
         let scanned = collect(&t, now_unix(), &Ctx::none());
         let (c, _) = clean_target(&t, now_unix(), &Ctx::none());
@@ -1267,7 +1402,15 @@ mod tests {
         assert!(mixed.exists(), "a folder that still holds a new file stays");
 
         // 0 switches the rule off.
-        assert_eq!(min_age(Age::Temp, CleanOptions { temp_min_age_hours: 0 }), None);
+        assert_eq!(
+            min_age(
+                Age::Temp,
+                CleanOptions {
+                    temp_min_age_hours: 0
+                }
+            ),
+            None
+        );
     }
 
     #[test]
@@ -1310,7 +1453,14 @@ mod tests {
         let t = folder_target(&root, Shape::Contents, Match::Any, None);
         let (c, _) = clean_target(&t, now_unix(), &Ctx::none());
         drop(guard);
-        assert_eq!(c, Counts { removed: 1, freed: 10, skipped: 1 });
+        assert_eq!(
+            c,
+            Counts {
+                removed: 1,
+                freed: 10,
+                skipped: 1
+            }
+        );
         assert!(root.join("locked.tmp").exists());
     }
 
@@ -1349,13 +1499,38 @@ mod tests {
 
     #[test]
     fn paths_outside_or_with_dot_dot_are_refused() {
-        let t = folder_target(Path::new(r"C:\Users\a\AppData\Local\Temp"), Shape::Contents, Match::Any, None);
+        let t = folder_target(
+            Path::new(r"C:\Users\a\AppData\Local\Temp"),
+            Shape::Contents,
+            Match::Any,
+            None,
+        );
         let key = path_key(&t.root).expect("key");
-        assert!(lexically_allowed(&t, &key, Path::new(r"C:\Users\a\AppData\Local\Temp\x.tmp")));
-        assert!(lexically_allowed(&t, &key, Path::new(r"c:\users\A\appdata\local\temp\X.TMP")));
-        assert!(!lexically_allowed(&t, &key, Path::new(r"C:\Users\a\AppData\Local\Temp")));
-        assert!(!lexically_allowed(&t, &key, Path::new(r"C:\Users\a\AppData\Local\Temp\..\x")));
-        assert!(!lexically_allowed(&t, &key, Path::new(r"C:\Users\a\AppData\Local\Temporary\x")));
+        assert!(lexically_allowed(
+            &t,
+            &key,
+            Path::new(r"C:\Users\a\AppData\Local\Temp\x.tmp")
+        ));
+        assert!(lexically_allowed(
+            &t,
+            &key,
+            Path::new(r"c:\users\A\appdata\local\temp\X.TMP")
+        ));
+        assert!(!lexically_allowed(
+            &t,
+            &key,
+            Path::new(r"C:\Users\a\AppData\Local\Temp")
+        ));
+        assert!(!lexically_allowed(
+            &t,
+            &key,
+            Path::new(r"C:\Users\a\AppData\Local\Temp\..\x")
+        ));
+        assert!(!lexically_allowed(
+            &t,
+            &key,
+            Path::new(r"C:\Users\a\AppData\Local\Temporary\x")
+        ));
     }
 
     fn fake_env(name: &str) -> Option<String> {
@@ -1393,7 +1568,10 @@ mod tests {
             (r"Temp", Base::Temp),
         ];
         for (path, base) in bad {
-            assert!(!root_is_safe(Path::new(path), base, env), "{path} should be refused");
+            assert!(
+                !root_is_safe(Path::new(path), base, env),
+                "{path} should be refused"
+            );
         }
         let good = [
             (r"C:\Users\a\AppData\Local\Temp", Base::Temp),
@@ -1402,26 +1580,50 @@ mod tests {
             (r"C:\Users\a\AppData\Local\CrashDumps", Base::User),
         ];
         for (path, base) in good {
-            assert!(root_is_safe(Path::new(path), base, env), "{path} should be allowed");
+            assert!(
+                root_is_safe(Path::new(path), base, env),
+                "{path} should be allowed"
+            );
         }
 
         // A TEMP of C:\ makes the category disappear rather than fall back.
         let user_temp = find_def("user-temp").expect("def");
-        let temp_is_drive = |n: &str| if n == "TEMP" { Some(r"C:\".to_string()) } else { fake_env(n) };
+        let temp_is_drive = |n: &str| {
+            if n == "TEMP" {
+                Some(r"C:\".to_string())
+            } else {
+                fake_env(n)
+            }
+        };
         assert!(targets(user_temp, CleanOptions::default(), &temp_is_drive).is_empty());
-        let temp_is_profile =
-            |n: &str| if n == "TEMP" { Some(r"C:\Users\a".to_string()) } else { fake_env(n) };
+        let temp_is_profile = |n: &str| {
+            if n == "TEMP" {
+                Some(r"C:\Users\a".to_string())
+            } else {
+                fake_env(n)
+            }
+        };
         assert!(targets(user_temp, CleanOptions::default(), &temp_is_profile).is_empty());
     }
 
     #[test]
     fn unknown_and_wrong_area_ids_refuse_the_whole_call() {
         assert!(matches!(
-            clean(Area::Junk, &["no-such-thing".to_string()], CleanOptions::default(), &Ctx::none()),
+            clean(
+                Area::Junk,
+                &["no-such-thing".to_string()],
+                CleanOptions::default(),
+                &Ctx::none()
+            ),
             Err(Error::Refused(_))
         ));
         assert!(matches!(
-            clean(Area::Privacy, &["no-such-thing".to_string()], CleanOptions::default(), &Ctx::none()),
+            clean(
+                Area::Privacy,
+                &["no-such-thing".to_string()],
+                CleanOptions::default(),
+                &Ctx::none()
+            ),
             Err(Error::Refused(_))
         ));
         // Wrong-area checks go through `validate` only, so a bug here could
@@ -1430,17 +1632,39 @@ mod tests {
             validate(Area::Junk, &["user-temp".into(), "recent-files".into()]),
             Err(Error::Refused(_))
         ));
-        assert!(matches!(validate(Area::Privacy, &["typed-paths".into(), "nope".into()]), Err(Error::Refused(_))));
-        let ok = validate(Area::Junk, &["old-downloads".into(), "recycle-bin".into(), "old-downloads".into()])
-            .expect("valid");
-        assert_eq!(ok.iter().map(|d| d.id).collect::<Vec<_>>(), vec!["recycle-bin", "old-downloads"]);
-        assert!(matches!(list_files("nope", CleanOptions::default(), 10), Err(Error::NotFound(_))));
+        assert!(matches!(
+            validate(Area::Privacy, &["typed-paths".into(), "nope".into()]),
+            Err(Error::Refused(_))
+        ));
+        let ok = validate(
+            Area::Junk,
+            &[
+                "old-downloads".into(),
+                "recycle-bin".into(),
+                "old-downloads".into(),
+            ],
+        )
+        .expect("valid");
+        assert_eq!(
+            ok.iter().map(|d| d.id).collect::<Vec<_>>(),
+            vec!["recycle-bin", "old-downloads"]
+        );
+        assert!(matches!(
+            list_files("nope", CleanOptions::default(), 10),
+            Err(Error::NotFound(_))
+        ));
     }
 
     #[test]
     fn registry_cleaning_is_limited_to_three_keys() {
-        assert!(matches!(clear_registry_values(r"Software\Microsoft\Windows\CurrentVersion\Run"), Err(Error::Refused(_))));
-        assert!(matches!(clear_registry_values(r"Software"), Err(Error::Refused(_))));
+        assert!(matches!(
+            clear_registry_values(r"Software\Microsoft\Windows\CurrentVersion\Run"),
+            Err(Error::Refused(_))
+        ));
+        assert!(matches!(
+            clear_registry_values(r"Software"),
+            Err(Error::Refused(_))
+        ));
         let registry_defs: Vec<_> = DEFS
             .iter()
             .filter_map(|d| match d.source {
@@ -1457,7 +1681,11 @@ mod tests {
         let mut ids = HashSet::new();
         for d in DEFS {
             assert!(ids.insert(d.id), "duplicate id {}", d.id);
-            assert!(!(d.risk == Risk::Review && d.default_selected), "{} is ticked by default", d.id);
+            assert!(
+                !(d.risk == Risk::Review && d.default_selected),
+                "{} is ticked by default",
+                d.id
+            );
             for text in [d.label, d.description, d.note] {
                 assert!(!text.contains('\u{2014}') && !text.contains('!'), "{text}");
             }
@@ -1473,10 +1701,14 @@ mod tests {
         assert!(junk.categories.iter().all(|c| c.area == Area::Junk));
         assert!(junk.categories.iter().any(|c| c.id == "recycle-bin"));
         assert!(junk.categories.windows(2).all(|w| w[0].bytes >= w[1].bytes));
-        let privacy = scan(Area::Privacy, CleanOptions::default(), &Ctx::none()).expect("privacy scan");
+        let privacy =
+            scan(Area::Privacy, CleanOptions::default(), &Ctx::none()).expect("privacy scan");
         assert!(privacy.categories.iter().all(|c| c.area == Area::Privacy));
         let listed = list_files("user-temp", CleanOptions::default(), 5).expect("list");
         assert!(listed.files.len() <= 5);
-        assert!(list_files("recycle-bin", CleanOptions::default(), 5).expect("list").files.is_empty());
+        assert!(list_files("recycle-bin", CleanOptions::default(), 5)
+            .expect("list")
+            .files
+            .is_empty());
     }
 }

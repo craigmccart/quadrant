@@ -37,7 +37,10 @@ fn to_score(penalty: f64) -> u8 {
 }
 
 fn fact(label: &str, value: impl Into<String>) -> Fact {
-    Fact { label: label.to_string(), value: value.into() }
+    Fact {
+        label: label.to_string(),
+        value: value.into(),
+    }
 }
 
 fn plural(n: usize, one: &str, many: &str) -> String {
@@ -52,14 +55,18 @@ fn space_pillar(junk: &CleanScan, sys: &SystemOverview) -> Pillar {
     let mut penalty = ((junk.safe_bytes as f64 / GB) * 4.0).min(40.0);
 
     let system_drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
-    let drive = sys
-        .drives
-        .iter()
-        .find(|d| d.mount.to_ascii_uppercase().starts_with(&system_drive.to_ascii_uppercase()));
+    let drive = sys.drives.iter().find(|d| {
+        d.mount
+            .to_ascii_uppercase()
+            .starts_with(&system_drive.to_ascii_uppercase())
+    });
 
     let mut facts = vec![
         fact("Safe to clear now", fmt_bytes(junk.safe_bytes)),
-        fact("Worth a look first", fmt_bytes(junk.total_bytes.saturating_sub(junk.safe_bytes))),
+        fact(
+            "Worth a look first",
+            fmt_bytes(junk.total_bytes.saturating_sub(junk.safe_bytes)),
+        ),
     ];
     if let Some(d) = drive {
         if d.total_bytes > 0 {
@@ -178,10 +185,16 @@ fn speed_pillar(startup: &[StartupItem], sys: &SystemOverview) -> Pillar {
 /// Security: 25 points off per failed check, 10 per check needing attention.
 /// Checks we could not read cost nothing.
 fn security_pillar(checks: &[SecurityCheck]) -> Pillar {
-    let known: Vec<&SecurityCheck> = checks.iter().filter(|c| c.status != Status::Unknown).collect();
+    let known: Vec<&SecurityCheck> = checks
+        .iter()
+        .filter(|c| c.status != Status::Unknown)
+        .collect();
     let passed = known.iter().filter(|c| c.status == Status::Good).count();
     let problems = known.iter().filter(|c| c.status == Status::Problem).count();
-    let attention = known.iter().filter(|c| c.status == Status::Attention).count();
+    let attention = known
+        .iter()
+        .filter(|c| c.status == Status::Attention)
+        .count();
     let score = to_score(problems as f64 * 25.0 + attention as f64 * 10.0);
 
     let mut facts: Vec<Fact> = known
@@ -199,7 +212,11 @@ fn security_pillar(checks: &[SecurityCheck]) -> Pillar {
     }
 
     // If nothing could be read we must not claim a clean bill of health.
-    let status = if known.is_empty() { Status::Unknown } else { status_for(score) };
+    let status = if known.is_empty() {
+        Status::Unknown
+    } else {
+        status_for(score)
+    };
 
     Pillar {
         id: "security".into(),
@@ -274,9 +291,20 @@ pub fn run(opts: CleanOptions, ctx: &Ctx) -> Result<HealthReport> {
     // Each stage owns a slice of the progress bar. Sub-task messages are
     // passed through with that stage's fraction attached.
     let staged = |fraction: f32| {
-        move |p: Progress| ctx.report(Progress { fraction: Some(fraction), ..p })
+        move |p: Progress| {
+            ctx.report(Progress {
+                fraction: Some(fraction),
+                ..p
+            })
+        }
     };
-    let check_cancel = || if ctx.cancelled() { Err(Error::Cancelled) } else { Ok(()) };
+    let check_cancel = || {
+        if ctx.cancelled() {
+            Err(Error::Cancelled)
+        } else {
+            Ok(())
+        }
+    };
 
     ctx.step("Measuring junk files", 0.02);
     let junk_progress = staged(0.05);
@@ -299,8 +327,7 @@ pub fn run(opts: CleanOptions, ctx: &Ctx) -> Result<HealthReport> {
     ctx.step("Reading system details", 0.95);
     let sys = system::overview();
 
-    let (overall, status, summary, pillars) =
-        score(&junk, &privacy, &startup_items, &checks, &sys);
+    let (overall, status, summary, pillars) = score(&junk, &privacy, &startup_items, &checks, &sys);
 
     let quick: Vec<_> = junk
         .categories
@@ -363,7 +390,10 @@ mod tests {
             boot_time: 0,
             is_elevated: false,
             drives: vec![Drive {
-                mount: format!("{}\\", std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())),
+                mount: format!(
+                    "{}\\",
+                    std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into())
+                ),
                 label: String::new(),
                 file_system: "NTFS".into(),
                 kind: "SSD".into(),
@@ -462,7 +492,11 @@ mod tests {
             &scan(Area::Junk, 0, 0, 0),
             &scan(Area::Privacy, 0, 0, 0),
             &startup_items(0),
-            &[check(Status::Problem), check(Status::Problem), check(Status::Problem)],
+            &[
+                check(Status::Problem),
+                check(Status::Problem),
+                check(Status::Problem),
+            ],
             &system(60, 40, 1),
         );
         let sec = pillars.iter().find(|p| p.id == "security").unwrap();

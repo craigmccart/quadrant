@@ -1,0 +1,72 @@
+# cargo-deny configuration. CI runs `cargo deny check` in
+# .github/workflows/security.yml. Run it locally with the same command.
+# Reference: https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+# No target filter on purpose: every crate in Cargo.lock is checked,
+# including Linux and macOS dependencies of Tauri that this Windows-only app
+# never builds. Anything waived for that reason is listed by id below.
+all-features = false
+no-default-features = false
+
+[advisories]
+# Vulnerabilities always fail the check, wherever they sit in the graph.
+# Unsound notices also count for every crate, not just direct dependencies.
+# Unmaintained notices count only for our direct dependencies: the ones
+# deep inside Tauri are not something this repo can act on.
+# Yanked crates fail too.
+unmaintained = "workspace"
+unsound = "all"
+yanked = "deny"
+ignore = [
+    # glib (GHSA-wrw7-89jp-8q8g): unsound VariantStrIter. glib only comes in
+    # through Tauri's Linux GTK backend. It is in Cargo.lock but never built
+    # for this Windows-only app. Remove this when Tauri moves to glib 0.20+.
+    { id = "RUSTSEC-2024-0429", reason = "Linux-only transitive dependency (Tauri GTK backend); never compiled for this Windows-only app" },
+]
+
+[licenses]
+# Quadrant itself is MIT. Bundled fonts (SIL OFL 1.1) and icons (ISC) live in
+# ui/ and are not crates, so cargo-deny does not see them.
+#
+# Everything here is permissive except MPL-2.0, which is file-level copyleft:
+# it only asks that changes to those crates' own files stay open, so it is
+# fine for an MIT app that ships them unmodified.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.8
+exceptions = []
+
+[licenses.private]
+# Our own workspace crates are `publish = false` and carry no licence field,
+# so skip them here. The repo LICENSE file covers them.
+ignore = true
+
+[bans]
+# Tauri pulls in several versions of the windows-* crates; that is normal and
+# not worth failing on.
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+# Only crates.io. No git dependencies and no other registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

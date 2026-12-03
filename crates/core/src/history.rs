@@ -2,6 +2,7 @@
 //! `%LOCALAPPDATA%\Quadrant\history.json`. It holds counts and sizes only,
 //! never file names.
 
+use std::cmp::Reverse;
 use std::fs;
 use std::path::PathBuf;
 
@@ -24,7 +25,7 @@ fn read_entries(path: &PathBuf) -> Vec<HistoryEntry> {
 }
 
 fn summarise(mut entries: Vec<HistoryEntry>) -> History {
-    entries.sort_by(|a, b| b.at.cmp(&a.at));
+    entries.sort_by_key(|e| Reverse(e.at));
     History {
         total_freed_bytes: entries.iter().map(|e| e.freed_bytes).sum(),
         total_removed: entries.iter().map(|e| e.removed).sum(),
@@ -43,9 +44,11 @@ pub fn append(entry: HistoryEntry) {
     let Some(path) = history_file() else { return };
     let mut entries = read_entries(&path);
     entries.push(entry);
-    entries.sort_by(|a, b| b.at.cmp(&a.at));
+    entries.sort_by_key(|e| Reverse(e.at));
     entries.truncate(MAX_ENTRIES);
-    let Ok(json) = serde_json::to_string_pretty(&entries) else { return };
+    let Ok(json) = serde_json::to_string_pretty(&entries) else {
+        return;
+    };
     // Write to a sibling file first so a crash cannot leave half a file.
     let tmp = path.with_extension("json.tmp");
     if fs::write(&tmp, json).is_ok() {
@@ -64,7 +67,12 @@ pub fn record_clean(kind: &str, report: &CleanReport) {
         freed_bytes: report.freed_bytes,
         removed: report.removed,
         skipped: report.skipped,
-        items: report.items.iter().filter(|i| i.removed > 0).cloned().collect(),
+        items: report
+            .items
+            .iter()
+            .filter(|i| i.removed > 0)
+            .cloned()
+            .collect(),
     });
 }
 
@@ -107,7 +115,10 @@ mod tests {
     #[test]
     fn newest_first_with_totals() {
         let h = summarise(vec![entry(10, 100), entry(30, 300), entry(20, 200)]);
-        assert_eq!(h.entries.iter().map(|e| e.at).collect::<Vec<_>>(), vec![30, 20, 10]);
+        assert_eq!(
+            h.entries.iter().map(|e| e.at).collect::<Vec<_>>(),
+            vec![30, 20, 10]
+        );
         assert_eq!(h.total_freed_bytes, 600);
         assert_eq!(h.total_removed, 3);
     }
