@@ -23,7 +23,11 @@ struct Columns {
 
 impl Columns {
     fn from_header(header: &csv::StringRecord) -> Option<Self> {
-        let find = |want: &str| header.iter().position(|h| h.trim().eq_ignore_ascii_case(want));
+        let find = |want: &str| {
+            header
+                .iter()
+                .position(|h| h.trim().eq_ignore_ascii_case(want))
+        };
         Some(Columns {
             name: find("TaskName")?,
             status: find("Status"),
@@ -38,7 +42,9 @@ impl Columns {
 }
 
 fn field(rec: &csv::StringRecord, idx: Option<usize>) -> String {
-    idx.and_then(|i| rec.get(i)).map(|s| s.trim().to_string()).unwrap_or_default()
+    idx.and_then(|i| rec.get(i))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
 }
 
 /// Split `\Folder\Sub\Name` into (`\Folder\Sub`, `Name`). The root is `\`.
@@ -67,7 +73,10 @@ pub fn parse_csv(text: &str) -> Result<Vec<TaskItem>> {
         }
         // The first row is the header, and schtasks repeats it for every
         // folder. Any row that names a TaskName column is a header.
-        if rec.iter().any(|f| f.trim().eq_ignore_ascii_case("TaskName")) {
+        if rec
+            .iter()
+            .any(|f| f.trim().eq_ignore_ascii_case("TaskName"))
+        {
             if cols.is_none() {
                 cols = Columns::from_header(&rec);
             }
@@ -107,7 +116,9 @@ pub fn parse_csv(text: &str) -> Result<Vec<TaskItem>> {
         });
     }
     if cols.is_none() && !text.trim().is_empty() {
-        return Err(Error::msg("Could not read the list of scheduled tasks from Windows."));
+        return Err(Error::msg(
+            "Could not read the list of scheduled tasks from Windows.",
+        ));
     }
     out.sort_by_key(|t| t.path.to_lowercase());
     Ok(out)
@@ -176,7 +187,11 @@ mod tests {
     #[test]
     fn parses_verbose_csv() {
         let tasks = parse_csv(SAMPLE).unwrap();
-        assert_eq!(tasks.len(), 2, "header repeat, duplicate and Microsoft task are dropped");
+        assert_eq!(
+            tasks.len(),
+            2,
+            "header repeat, duplicate and Microsoft task are dropped"
+        );
 
         let a = &tasks[0];
         assert_eq!(a.path, r"\Adobe Acrobat Update Task");
@@ -210,7 +225,10 @@ mod tests {
 
     #[test]
     fn maps_change_errors() {
-        assert!(matches!(change_error("ERROR: Access is denied."), Error::Denied(_)));
+        assert!(matches!(
+            change_error("ERROR: Access is denied."),
+            Error::Denied(_)
+        ));
         assert!(matches!(change_error("ERROR: other"), Error::Message(_)));
     }
 
@@ -218,12 +236,17 @@ mod tests {
     fn real_list_reads() {
         // Read-only: no task is changed.
         let tasks = list().unwrap();
-        assert!(tasks.iter().all(|t| !t.path.to_ascii_lowercase().starts_with(r"\microsoft\")));
+        assert!(tasks
+            .iter()
+            .all(|t| !t.path.to_ascii_lowercase().starts_with(r"\microsoft\")));
         eprintln!("TASKS count={}", tasks.len());
     }
 
     #[test]
     fn unknown_task_is_not_found() {
-        assert!(matches!(set_enabled(r"\No Such Task Quadrant xyz", false), Err(Error::NotFound(_))));
+        assert!(matches!(
+            set_enabled(r"\No Such Task Quadrant xyz", false),
+            Err(Error::NotFound(_))
+        ));
     }
 }

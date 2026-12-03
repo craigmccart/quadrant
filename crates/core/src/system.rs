@@ -20,10 +20,19 @@ const BASIC_DISPLAY: &str = "Microsoft Basic Display Adapter";
 /// `crate::diskmap::drives()`.
 pub fn overview() -> SystemOverview {
     let cv = open_hklm(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
-    let product = cv.as_ref().map(|k| reg_str(k, "ProductName")).unwrap_or_default();
-    let build = cv.as_ref().map(|k| reg_str(k, "CurrentBuildNumber")).unwrap_or_default();
+    let product = cv
+        .as_ref()
+        .map(|k| reg_str(k, "ProductName"))
+        .unwrap_or_default();
+    let build = cv
+        .as_ref()
+        .map(|k| reg_str(k, "CurrentBuildNumber"))
+        .unwrap_or_default();
     let ubr = cv.as_ref().and_then(|k| k.get_value::<u32, _>("UBR").ok());
-    let display_version = cv.as_ref().map(|k| reg_str(k, "DisplayVersion")).unwrap_or_default();
+    let display_version = cv
+        .as_ref()
+        .map(|k| reg_str(k, "DisplayVersion"))
+        .unwrap_or_default();
 
     let bios = open_hklm(r"HARDWARE\DESCRIPTION\System\BIOS");
     let cpu = open_hklm(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
@@ -37,10 +46,21 @@ pub fn overview() -> SystemOverview {
         os_name: os_name(&product, &build),
         os_version: display_version,
         os_build: os_build(&build, ubr),
-        manufacturer: bios.as_ref().map(|k| reg_str(k, "SystemManufacturer")).unwrap_or_default(),
-        model: bios.as_ref().map(|k| reg_str(k, "SystemProductName")).unwrap_or_default(),
-        cpu_name: cpu.as_ref().map(|k| reg_str(k, "ProcessorNameString")).unwrap_or_default(),
-        cpu_cores_physical: sysinfo::System::physical_core_count().map(|n| n as u32).unwrap_or(0),
+        manufacturer: bios
+            .as_ref()
+            .map(|k| reg_str(k, "SystemManufacturer"))
+            .unwrap_or_default(),
+        model: bios
+            .as_ref()
+            .map(|k| reg_str(k, "SystemProductName"))
+            .unwrap_or_default(),
+        cpu_name: cpu
+            .as_ref()
+            .map(|k| reg_str(k, "ProcessorNameString"))
+            .unwrap_or_default(),
+        cpu_cores_physical: sysinfo::System::physical_core_count()
+            .map(|n| n as u32)
+            .unwrap_or(0),
         cpu_cores_logical: std::thread::available_parallelism()
             .map(|n| n.get() as u32)
             .unwrap_or(0),
@@ -55,11 +75,14 @@ pub fn overview() -> SystemOverview {
 }
 
 fn open_hklm(path: &str) -> Option<RegKey> {
-    HKLM.open_subkey_with_flags(path, KEY_READ | KEY_WOW64_64KEY).ok()
+    HKLM.open_subkey_with_flags(path, KEY_READ | KEY_WOW64_64KEY)
+        .ok()
 }
 
 fn reg_str(key: &RegKey, name: &str) -> String {
-    key.get_value::<String, _>(name).map(|s| s.trim().to_string()).unwrap_or_default()
+    key.get_value::<String, _>(name)
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default()
 }
 
 /// `ProductName` still says "Windows 10" on Windows 11, so the build number
@@ -82,7 +105,9 @@ fn os_build(build: &str, ubr: Option<u32>) -> String {
 }
 
 fn gpus() -> Vec<String> {
-    let Some(class) = open_hklm(GPU_CLASS) else { return Vec::new() };
+    let Some(class) = open_hklm(GPU_CLASS) else {
+        return Vec::new();
+    };
     let names: Vec<String> = class
         .enum_keys()
         .filter_map(|k| k.ok())
@@ -119,7 +144,10 @@ fn memory() -> (u64, u64) {
     if unsafe { GlobalMemoryStatusEx(&mut status) }.is_err() {
         return (0, 0);
     }
-    (status.ullTotalPhys, status.ullTotalPhys.saturating_sub(status.ullAvailPhys))
+    (
+        status.ullTotalPhys,
+        status.ullTotalPhys.saturating_sub(status.ullAvailPhys),
+    )
 }
 
 fn uptime_secs() -> u64 {
@@ -134,11 +162,17 @@ fn filetime_u64(ft: FILETIME) -> u64 {
 
 /// (idle, kernel + user) in 100 ns units. Kernel time already includes idle.
 fn system_times() -> Option<(u64, u64)> {
-    let (mut idle, mut kernel, mut user) =
-        (FILETIME::default(), FILETIME::default(), FILETIME::default());
+    let (mut idle, mut kernel, mut user) = (
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+    );
     // SAFETY: three pointers to live locals of the right type.
     unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) }.ok()?;
-    Some((filetime_u64(idle), filetime_u64(kernel) + filetime_u64(user)))
+    Some((
+        filetime_u64(idle),
+        filetime_u64(kernel) + filetime_u64(user),
+    ))
 }
 
 /// CPU busy share between two readings of `system_times`, 0 to 100.
@@ -161,7 +195,9 @@ pub struct LiveSampler {
 impl LiveSampler {
     pub fn new() -> Self {
         // Prime with a first reading so the first sample measures something.
-        Self { last: system_times() }
+        Self {
+            last: system_times(),
+        }
     }
 
     /// CPU use since the previous call, and memory right now.
@@ -175,7 +211,11 @@ impl LiveSampler {
             self.last = now;
         }
         let (total, used) = memory();
-        LiveStats { cpu_percent: cpu, ram_used_bytes: used, ram_total_bytes: total }
+        LiveStats {
+            cpu_percent: cpu,
+            ram_used_bytes: used,
+            ram_total_bytes: total,
+        }
     }
 }
 

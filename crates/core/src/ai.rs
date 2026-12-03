@@ -94,7 +94,9 @@ fn extract_models(body: &Value) -> Vec<String> {
                 .iter()
                 .filter_map(|m| m.get("id").and_then(Value::as_str))
                 .map(str::trim)
-                .filter(|id| !id.is_empty() && id.len() <= 200 && !id.chars().any(|c| c.is_control()))
+                .filter(|id| {
+                    !id.is_empty() && id.len() <= 200 && !id.chars().any(|c| c.is_control())
+                })
                 .map(str::to_string)
                 .take(MAX_MODELS)
                 .collect()
@@ -116,7 +118,11 @@ pub fn status(endpoint: &str) -> Result<AiStatus> {
         .filter(|resp| resp.status().is_success())
         .and_then(|mut resp| resp.body_mut().read_json::<Value>().ok())
         .map(|body| extract_models(&body));
-    Ok(AiStatus { endpoint, reachable: models.is_some(), models: models.unwrap_or_default() })
+    Ok(AiStatus {
+        endpoint,
+        reachable: models.is_some(),
+        models: models.unwrap_or_default(),
+    })
 }
 
 /// Remove anything that could identify the person or a file: any word that
@@ -125,7 +131,13 @@ pub fn status(endpoint: &str) -> Result<AiStatus> {
 fn scrub(text: &str, names: &[String]) -> String {
     let mut out: String = text
         .split_whitespace()
-        .map(|w| if w.contains('\\') || w.contains('/') || w.contains(":\\") { "[path]" } else { w })
+        .map(|w| {
+            if w.contains('\\') || w.contains('/') || w.contains(":\\") {
+                "[path]"
+            } else {
+                w
+            }
+        })
         .collect::<Vec<_>>()
         .join(" ");
     for n in names.iter().filter(|n| n.chars().count() >= 3) {
@@ -165,7 +177,12 @@ fn identifying_names() -> Vec<String> {
 /// No ids, descriptions, groups, file names or paths.
 fn build_prompt(scan: &CleanScan, names: &[String]) -> String {
     let mut lines = Vec::new();
-    for c in scan.categories.iter().filter(|c| c.bytes > 0).take(MAX_CATEGORIES) {
+    for c in scan
+        .categories
+        .iter()
+        .filter(|c| c.bytes > 0)
+        .take(MAX_CATEGORIES)
+    {
         let rating = match c.risk {
             Risk::Safe => "safe",
             Risk::Review => "review",
@@ -236,8 +253,10 @@ pub fn summarise(scan: &CleanScan, endpoint: &str, model: &str) -> Result<String
     if !(200..300).contains(&code) {
         return Err(Error::msg(status_message(code, model)));
     }
-    let json: Value =
-        resp.body_mut().read_json().map_err(|_| Error::msg("The local model returned no advice."))?;
+    let json: Value = resp
+        .body_mut()
+        .read_json()
+        .map_err(|_| Error::msg("The local model returned no advice."))?;
     extract_text(&json).ok_or_else(|| Error::msg("The local model returned no advice."))
 }
 
@@ -254,7 +273,8 @@ mod tests {
             area: Area::Junk,
             group: r"C:\Users\SecretPerson\AppData".into(),
             label: label.into(),
-            description: r"Lives in C:\Users\SecretPerson\AppData\Local\Temp\secret-file.tmp".into(),
+            description: r"Lives in C:\Users\SecretPerson\AppData\Local\Temp\secret-file.tmp"
+                .into(),
             note: note.into(),
             risk,
             bytes,
@@ -267,7 +287,13 @@ mod tests {
         CleanScan {
             area: Area::Junk,
             categories: vec![
-                cat("user-temp", "Temporary files", 3 * 1024 * 1024 * 1024, Risk::Safe, "Apps recreate these."),
+                cat(
+                    "user-temp",
+                    "Temporary files",
+                    3 * 1024 * 1024 * 1024,
+                    Risk::Safe,
+                    "Apps recreate these.",
+                ),
                 cat(
                     r"C:\Users\SecretPerson\Downloads",
                     "Downloads",
@@ -292,8 +318,20 @@ mod tests {
         assert!(prompt.contains("Temporary files: 3.0 GB, 12 items, rated safe"));
         assert!(prompt.contains("Downloads: 500.0 MB, 12 items, rated review"));
         assert!(prompt.contains("under 220 words"));
-        assert!(!prompt.contains("Nothing here"), "empty categories are left out");
-        for leak in ["SecretPerson", "secretperson", "DESKTOP-HOST9", "payslip", "secret-file", r"C:\", "AppData", "user-temp"] {
+        assert!(
+            !prompt.contains("Nothing here"),
+            "empty categories are left out"
+        );
+        for leak in [
+            "SecretPerson",
+            "secretperson",
+            "DESKTOP-HOST9",
+            "payslip",
+            "secret-file",
+            r"C:\",
+            "AppData",
+            "user-temp",
+        ] {
             assert!(!prompt.contains(leak), "prompt leaked {leak}: {prompt}");
         }
     }
@@ -301,7 +339,10 @@ mod tests {
     #[test]
     fn scrubs_paths_and_names() {
         let names = vec!["Craigish".to_string(), "ab".to_string()];
-        assert_eq!(scrub(r"see C:\x\y and /etc/z for craigish", &names), "see [path] and [path] for [name]");
+        assert_eq!(
+            scrub(r"see C:\x\y and /etc/z for craigish", &names),
+            "see [path] and [path] for [name]"
+        );
         // Names shorter than three characters are not scrubbed (too many
         // false hits on ordinary words).
         assert_eq!(scrub("about", &names), "about");
@@ -309,10 +350,22 @@ mod tests {
 
     #[test]
     fn only_this_pc_is_allowed() {
-        assert_eq!(local_endpoint("http://127.0.0.1:11434").unwrap(), "http://127.0.0.1:11434");
-        assert_eq!(local_endpoint(" http://LOCALHOST:1234/ ").unwrap(), "http://127.0.0.1:1234");
-        assert_eq!(local_endpoint("http://[::1]:8080").unwrap(), "http://[::1]:8080");
-        assert_eq!(local_endpoint("http://127.0.0.1").unwrap(), "http://127.0.0.1:80");
+        assert_eq!(
+            local_endpoint("http://127.0.0.1:11434").unwrap(),
+            "http://127.0.0.1:11434"
+        );
+        assert_eq!(
+            local_endpoint(" http://LOCALHOST:1234/ ").unwrap(),
+            "http://127.0.0.1:1234"
+        );
+        assert_eq!(
+            local_endpoint("http://[::1]:8080").unwrap(),
+            "http://[::1]:8080"
+        );
+        assert_eq!(
+            local_endpoint("http://127.0.0.1").unwrap(),
+            "http://127.0.0.1:80"
+        );
         for bad in [
             "",
             "https://127.0.0.1:11434",
@@ -368,12 +421,19 @@ mod tests {
     #[test]
     fn extracts_models_and_text() {
         let list = json!({"data":[{"id":"b-model"},{"id":"a-model"},{"id":"a-model"},{"id":""},{"nope":1}]});
-        assert_eq!(extract_models(&list), vec!["a-model".to_string(), "b-model".to_string()]);
+        assert_eq!(
+            extract_models(&list),
+            vec!["a-model".to_string(), "b-model".to_string()]
+        );
         assert!(extract_models(&json!({"models":[]})).is_empty());
 
-        let ok = json!({"choices":[{"message":{"role":"assistant","content":" Clear temp first. "}}]});
+        let ok =
+            json!({"choices":[{"message":{"role":"assistant","content":" Clear temp first. "}}]});
         assert_eq!(extract_text(&ok).as_deref(), Some("Clear temp first."));
-        assert_eq!(extract_text(&json!({"choices":[{"message":{"content":"  "}}]})), None);
+        assert_eq!(
+            extract_text(&json!({"choices":[{"message":{"content":"  "}}]})),
+            None
+        );
         assert_eq!(extract_text(&json!({"error":"x"})), None);
     }
 }

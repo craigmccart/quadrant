@@ -82,7 +82,9 @@ pub struct CleanOptions {
 
 impl Default for CleanOptions {
     fn default() -> Self {
-        Self { temp_min_age_hours: 24 }
+        Self {
+            temp_min_age_hours: 24,
+        }
     }
 }
 

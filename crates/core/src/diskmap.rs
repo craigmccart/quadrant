@@ -19,11 +19,23 @@ use crate::util::{file_kind, now_unix};
 use crate::{Ctx, Error, Result};
 
 /// The vocabulary of `util::file_kind`, in a fixed order for the counters.
-const KINDS: [&str; 9] =
-    ["Video", "Images", "Audio", "Documents", "Archives", "Apps", "Code", "System", "Other"];
+const KINDS: [&str; 9] = [
+    "Video",
+    "Images",
+    "Audio",
+    "Documents",
+    "Archives",
+    "Apps",
+    "Code",
+    "System",
+    "Other",
+];
 
 fn kind_index(kind: &str) -> usize {
-    KINDS.iter().position(|k| *k == kind).unwrap_or(KINDS.len() - 1)
+    KINDS
+        .iter()
+        .position(|k| *k == kind)
+        .unwrap_or(KINDS.len() - 1)
 }
 
 const LOOSE_FILES: &str = "Files in this folder";
@@ -57,7 +69,11 @@ pub struct DiskTree {
 impl DiskTree {
     /// Totals and the by-type breakdown for the whole scan.
     pub fn summary(&self) -> DiskScanSummary {
-        let (bytes, file_count) = self.nodes.first().map(|n| (n.bytes, n.files)).unwrap_or((0, 0));
+        let (bytes, file_count) = self
+            .nodes
+            .first()
+            .map(|n| (n.bytes, n.files))
+            .unwrap_or((0, 0));
         DiskScanSummary {
             root: self.root.clone(),
             bytes,
@@ -75,7 +91,13 @@ impl DiskTree {
         let idx = self.find(path)?;
         let node = &self.nodes[idx];
         let full = self.full_path(idx);
-        let percent = |b: u64| if node.bytes == 0 { 0.0 } else { (b as f64 * 100.0 / node.bytes as f64) as f32 };
+        let percent = |b: u64| {
+            if node.bytes == 0 {
+                0.0
+            } else {
+                (b as f64 * 100.0 / node.bytes as f64) as f32
+            }
+        };
 
         let mut entries: Vec<DirEntryView> = node
             .children
@@ -133,7 +155,11 @@ impl DiskTree {
         let mut idx = 0usize;
         for part in &wanted[root.len()..] {
             let node = self.nodes.get(idx)?;
-            idx = node.children.iter().map(|&c| c as usize).find(|&c| same_name(&self.nodes[c].name, part))?;
+            idx = node
+                .children
+                .iter()
+                .map(|&c| c as usize)
+                .find(|&c| same_name(&self.nodes[c].name, part))?;
         }
         Some(idx)
     }
@@ -145,7 +171,10 @@ impl DiskTree {
             names.push(&*node.name);
             idx = node.parent as usize;
         }
-        names.iter().rev().fold(self.root.clone(), |acc, n| join(&acc, n))
+        names
+            .iter()
+            .rev()
+            .fold(self.root.clone(), |acc, n| join(&acc, n))
     }
 }
 
@@ -167,7 +196,9 @@ fn join(base: &str, name: &str) -> String {
 
 /// Fixed and removable drives that are ready to read.
 pub fn drives() -> Vec<Drive> {
-    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return Vec::new() };
+    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else {
+        return Vec::new();
+    };
     let mut out: Vec<Drive> = disks
         .iter()
         .filter(|d| d.total_space() > 0)
@@ -218,7 +249,13 @@ struct Shared<'a, 'c> {
 }
 
 fn build(dir: PathBuf, name: Box<str>, shared: &Shared) -> Built {
-    let mut out = Built { name, loose_bytes: 0, loose_files: 0, denied: false, children: Vec::new() };
+    let mut out = Built {
+        name,
+        loose_bytes: 0,
+        loose_files: 0,
+        denied: false,
+        children: Vec::new(),
+    };
     if shared.tally.ctx().cancelled() {
         return out;
     }
@@ -263,7 +300,10 @@ fn build(dir: PathBuf, name: Box<str>, shared: &Shared) -> Built {
         }
     }
     shared.tally.add(out.loose_files, out.loose_bytes);
-    out.children = subdirs.into_par_iter().map(|(p, n)| build(p, n, shared)).collect();
+    out.children = subdirs
+        .into_par_iter()
+        .map(|(p, n)| build(p, n, shared))
+        .collect();
     out
 }
 
@@ -297,7 +337,12 @@ fn flatten(root: Built) -> Vec<Node> {
     // Children always come after their parent, so walking backwards adds
     // every subtree into its parent after the subtree itself is complete.
     for i in (1..nodes.len()).rev() {
-        let (bytes, files, denied, parent) = (nodes[i].bytes, nodes[i].files, nodes[i].denied, nodes[i].parent);
+        let (bytes, files, denied, parent) = (
+            nodes[i].bytes,
+            nodes[i].files,
+            nodes[i].denied,
+            nodes[i].parent,
+        );
         let p = &mut nodes[parent as usize];
         p.bytes += bytes;
         p.files += files;
@@ -316,7 +361,10 @@ pub fn scan(root: &Path, ctx: &Ctx) -> Result<DiskTree> {
     let started = Instant::now();
     let root_str = root.to_string_lossy().into_owned();
     let tally = Tally::new(ctx, format!("Scanning {root_str}"));
-    let shared = Shared { tally: &tally, kinds: Default::default() };
+    let shared = Shared {
+        tally: &tally,
+        kinds: Default::default(),
+    };
     let built = in_pool(|| build(root.to_path_buf(), root_str.clone().into(), &shared));
     if ctx.cancelled() {
         return Err(Error::Cancelled);

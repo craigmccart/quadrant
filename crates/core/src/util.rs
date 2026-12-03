@@ -17,7 +17,9 @@ pub fn now_unix() -> i64 {
 
 /// A `SystemTime` as Unix seconds. Times before 1970 come back as 0.
 pub fn to_unix(t: SystemTime) -> i64 {
-    t.duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    t.duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 /// Last-modified time of a file as Unix seconds, if Windows will tell us.
@@ -108,19 +110,18 @@ pub fn file_kind(path: &Path) -> &'static str {
     };
     match ext.as_str() {
         "mp4" | "mkv" | "mov" | "avi" | "wmv" | "flv" | "m4v" | "mpg" | "mpeg" | "webm" => "Video",
-        "jpg" | "jpeg" | "png" | "gif" | "bmp" | "tif" | "tiff" | "heic" | "heif" | "raw" | "cr2"
-        | "nef" | "arw" | "dng" | "webp" | "svg" | "psd" | "ico" => "Images",
+        "jpg" | "jpeg" | "png" | "gif" | "bmp" | "tif" | "tiff" | "heic" | "heif" | "raw"
+        | "cr2" | "nef" | "arw" | "dng" | "webp" | "svg" | "psd" | "ico" => "Images",
         "mp3" | "wav" | "flac" | "aac" | "ogg" | "wma" | "m4a" | "opus" => "Audio",
-        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "rtf"
-        | "txt" | "md" | "csv" | "epub" | "one" | "pst" | "ost" => "Documents",
+        "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp"
+        | "rtf" | "txt" | "md" | "csv" | "epub" | "one" | "pst" | "ost" => "Documents",
         "zip" | "7z" | "rar" | "tar" | "gz" | "bz2" | "xz" | "zst" | "cab" | "iso" | "img"
         | "vhd" | "vhdx" | "vmdk" | "wim" | "esd" => "Archives",
         "exe" | "msi" | "msix" | "appx" | "dll" | "sys" | "ocx" | "drv" | "msp" | "msu" => "Apps",
         "py" | "js" | "mjs" | "ts" | "tsx" | "jsx" | "cs" | "cpp" | "c" | "h" | "hpp" | "java"
-        | "go" | "rs" | "rb" | "php" | "swift" | "kt" | "json" | "xml" | "yml" | "yaml" | "toml"
-        | "html" | "css" | "sql" | "sh" | "ps1" | "bat" | "pdb" | "obj" | "lib" | "rlib" | "o" => {
-            "Code"
-        }
+        | "go" | "rs" | "rb" | "php" | "swift" | "kt" | "json" | "xml" | "yml" | "yaml"
+        | "toml" | "html" | "css" | "sql" | "sh" | "ps1" | "bat" | "pdb" | "obj" | "lib"
+        | "rlib" | "o" => "Code",
         "log" | "etl" | "dmp" | "tmp" | "bak" | "old" | "db" | "sqlite" | "dat" | "bin" => "System",
         _ => "Other",
     }

@@ -9,7 +9,16 @@ use quadrant_core::model::{CleanScan, DupScan, LargeScan};
 use quadrant_core::system::LiveSampler;
 
 /// Long-running jobs the user can cancel. Each has its own flag.
-pub const TASKS: &[&str] = &["health", "junk", "privacy", "clean", "disk", "large", "duplicates", "remove"];
+pub const TASKS: &[&str] = &[
+    "health",
+    "junk",
+    "privacy",
+    "clean",
+    "disk",
+    "large",
+    "duplicates",
+    "remove",
+];
 
 pub struct AppState {
     cancels: HashMap<&'static str, Arc<AtomicBool>>,
@@ -27,7 +36,10 @@ pub struct AppState {
 impl AppState {
     pub fn new() -> Self {
         Self {
-            cancels: TASKS.iter().map(|t| (*t, Arc::new(AtomicBool::new(false)))).collect(),
+            cancels: TASKS
+                .iter()
+                .map(|t| (*t, Arc::new(AtomicBool::new(false))))
+                .collect(),
             disk_tree: Mutex::new(None),
             large: Mutex::new(None),
             dups: Mutex::new(None),
