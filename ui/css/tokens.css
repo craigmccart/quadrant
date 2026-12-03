@@ -53,6 +53,9 @@
   --font-body: "Schibsted Grotesk", "Segoe UI Variable Text", "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
   --display-weight: 540;
+  /* A monospace font gives a space a whole character cell, so "699 KB" reads
+     as two loose words. Mono text pulls its spaces in to a normal word gap. */
+  --mono-word-spacing: -0.3em;
 
   --text-xs: 0.8125rem;
   --text-sm: 0.875rem;
@@ -85,7 +88,8 @@
   --medium: 260ms;
   --slow: 800ms;
 
-  --sidebar-w: 236px;
+  /* In rem, so the sidebar grows with the text size setting. 14.75rem is 236px at Standard. */
+  --sidebar-w: 14.75rem;
 }
 
 /* ── Dark (default) ─────────────────────────────────────────────────────── */
@@ -160,8 +164,8 @@
 
   --good: #1f7a43;
   --good-soft: rgb(31 122 67 / 0.1);
-  --warn: #ad4f0a;
-  --warn-soft: rgb(173 79 10 / 0.13);
+  --warn: #9c4607;
+  --warn-soft: rgb(156 70 7 / 0.13);
   --bad: #bb2d44;
   --bad-soft: rgb(187 45 68 / 0.1);
   --info: #2563a8;
@@ -177,6 +181,33 @@
   --grid-dot: rgb(28 25 21 / 0.07);
   --shadow-pop: 0 18px 48px rgb(28 25 21 / 0.18), 0 0 0 1px rgb(28 25 21 / 0.06);
   --scrim: rgb(28 25 21 / 0.42);
+}
+
+/* Chart colours for the Disk Map "by type" bar. A fixed colour per file kind,
+   checked for colour-blind separation on the surface of each theme. They are
+   never used for status, and the legend always names each one. */
+:root,
+:root[data-theme="dark"] {
+  --kind-video: #3987e5;
+  --kind-images: #d95926;
+  --kind-archives: #199e70;
+  --kind-apps: #c98500;
+  --kind-documents: #d55181;
+  --kind-code: #008300;
+  --kind-audio: #9085e9;
+  --kind-system: #e66767;
+  --kind-other: #5d6b76;
+}
+:root[data-theme="light"] {
+  --kind-video: #2a78d6;
+  --kind-images: #eb6834;
+  --kind-archives: #1baf7a;
+  --kind-apps: #eda100;
+  --kind-documents: #e87ba4;
+  --kind-code: #008300;
+  --kind-audio: #6250d6;
+  --kind-system: #e34948;
+  --kind-other: #9aa7b0;
 }
 
 /* Text size setting. Everything is in rem, so this scales the whole UI. */

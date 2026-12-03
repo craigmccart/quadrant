@@ -256,6 +256,9 @@ const NETWORK = [
   conn("TCP", "192.168.1.24", 51402, "20.199.120.151", 443, "Established", 5120, "OneDrive.exe"),
   conn("TCP", "127.0.0.1", 51290, "127.0.0.1", 51291, "Established", 14820, "chrome.exe"),
   conn("TCP", "192.168.1.24", 51411, "104.18.32.47", 443, "Established", 21108, "Code.exe"),
+  // Long IPv6 addresses, so the preview shows how the table copes with them.
+  conn("TCP", "2a00:23c7:9e1a:4401:b5c2:1f3e:8d07:6a91", 51460, "2620:1ec:46::45", 443, "Established", 21844, "msedgewebview2.exe"),
+  conn("TCP", "2a00:23c7:9e1a:4401:b5c2:1f3e:8d07:6a91", 51472, "2a03:2880:f12c:183:face:b00c:0:25de", 443, "Established", 14820, "chrome.exe"),
   conn("TCP", "100.84.12.7", 51233, "100.101.44.9", 22, "Established", 7732, "ssh.exe"),
   conn("TCP", "0.0.0.0", 135, "", 0, "Listening", 1284, "svchost.exe"),
   conn("TCP", "0.0.0.0", 445, "", 0, "Listening", 4, "System"),

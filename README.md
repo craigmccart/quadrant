@@ -77,7 +77,7 @@ Deleting files with administrator rights is where cleaners do damage, so the rul
 
 ## Status
 
-Version 3.0.0 is a full rebuild in Rust. The old Python app (2.1) is kept in `legacy/` and is no longer built.
+Version 3.0.0 is a full rebuild in Rust. The old Python app (2.1) is preserved at the git tag `python-2.1` and is no longer built.
 
 Checked so far on one Windows 11 PC: Health Check, the Junk Cleaner scan, Startup, Security, duplicate and large file removal on test files, and local model advice through Ollama. Not yet checked: a full junk or privacy clean on a real machine, and running as administrator. Scheduled Tasks currently needs Windows in English. Treat it as a beta.
 
@@ -105,8 +105,7 @@ quadrant/
 ├── crates/core/     # quadrant-core: all scanning, cleaning and inspection logic. No UI code.
 ├── src-tauri/       # The app shell. commands.rs lists everything the interface may call.
 ├── ui/              # The interface: plain HTML, CSS and JS modules. No bundler, no npm.
-├── tools/           # Dev scripts: icon sprite builder and a screenshot driver.
-├── legacy/          # The old Python 2.1 app, parked.
+├── tools/           # Dev scripts: icon sprite, app icon and logo builders, and a screenshot driver.
 ├── brand.md         # Design direction, fonts and palette.
 └── AGENTS.md        # AI assistant project context.
 ```
