@@ -105,7 +105,7 @@ quadrant/
 ├── crates/core/     # quadrant-core: all scanning, cleaning and inspection logic. No UI code.
 ├── src-tauri/       # The app shell. commands.rs lists everything the interface may call.
 ├── ui/              # The interface: plain HTML, CSS and JS modules. No bundler, no npm.
-├── tools/           # Dev scripts: icon sprite builder and a screenshot driver.
+├── tools/           # Dev scripts: icon sprite, app icon and logo builders, and a screenshot driver.
 ├── brand.md         # Design direction, fonts and palette.
 └── AGENTS.md        # AI assistant project context.
 ```

@@ -21,7 +21,7 @@ Version 3 is a Rust rebuild. The old Python/CustomTkinter app (2.1) is no longer
   - `js/api.js` - every backend call. `js/mock.js` - fake backend used only in a browser preview.
   - `js/pages/*.js` - one module per page. `js/dial.js` - the health dial.
   - `fonts/` (SIL OFL), `img/icons.svg` (Lucide, built by `tools/build-icons.mjs`).
-- `tools/build-logo.mjs` - renders the README logo PNGs in `assets/`. `tools/cdp.mjs` - drives a debug build through the WebView2 DevTools port for screenshots and checks.
+- `tools/build-app-icon.mjs` - draws the app icon, `src-tauri/icons/icon.ico` (16 to 256 px), from the mark. Plain Node, no browser; `--preview DIR` writes PNGs to check by eye. `tools/build-logo.mjs` - renders the README logo PNGs in `assets/`. `tools/cdp.mjs` - drives a debug build through the WebView2 DevTools port for screenshots and checks.
 - `brand.md` - design direction and tokens. The old Python app lives at the tag `python-2.1`, not in this tree.
 
 ## Run / build / test
