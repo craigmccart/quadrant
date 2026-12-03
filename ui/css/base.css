@@ -117,6 +117,12 @@ td,
   outline-offset: 2px;
   border-radius: var(--r-sm);
 }
+/* Inside a list or table that clips its overflow, draw the ring inside the
+   control so all four sides show. */
+.table th > button:focus-visible,
+.dir-row:focus-visible {
+  outline-offset: -2px;
+}
 
 /* Scrollbars that belong to the theme. */
 ::-webkit-scrollbar {
