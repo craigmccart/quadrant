@@ -111,7 +111,7 @@ fn emitter(app: &AppHandle, task: &'static str) -> impl Fn(Progress) + Send + Sy
             let mut seen = lock(&last);
             let due = seen
                 .0
-                .map_or(true, |t| t.elapsed() >= Duration::from_millis(50));
+                .is_none_or(|t| t.elapsed() >= Duration::from_millis(50));
             let is_status = p.items == 0 && p.bytes == 0 && p.message != seen.1;
             let done = p.fraction == Some(1.0);
             if !(due || is_status || done) {

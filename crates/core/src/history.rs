@@ -2,6 +2,7 @@
 //! `%LOCALAPPDATA%\Quadrant\history.json`. It holds counts and sizes only,
 //! never file names.
 
+use std::cmp::Reverse;
 use std::fs;
 use std::path::PathBuf;
 
@@ -24,7 +25,7 @@ fn read_entries(path: &PathBuf) -> Vec<HistoryEntry> {
 }
 
 fn summarise(mut entries: Vec<HistoryEntry>) -> History {
-    entries.sort_by(|a, b| b.at.cmp(&a.at));
+    entries.sort_by_key(|e| Reverse(e.at));
     History {
         total_freed_bytes: entries.iter().map(|e| e.freed_bytes).sum(),
         total_removed: entries.iter().map(|e| e.removed).sum(),
@@ -43,7 +44,7 @@ pub fn append(entry: HistoryEntry) {
     let Some(path) = history_file() else { return };
     let mut entries = read_entries(&path);
     entries.push(entry);
-    entries.sort_by(|a, b| b.at.cmp(&a.at));
+    entries.sort_by_key(|e| Reverse(e.at));
     entries.truncate(MAX_ENTRIES);
     let Ok(json) = serde_json::to_string_pretty(&entries) else {
         return;
