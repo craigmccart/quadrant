@@ -53,6 +53,9 @@
   --font-body: "Schibsted Grotesk", "Segoe UI Variable Text", "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
   --display-weight: 540;
+  /* A monospace font gives a space a whole character cell, so "699 KB" reads
+     as two loose words. Mono text pulls its spaces in to a normal word gap. */
+  --mono-word-spacing: -0.3em;
 
   --text-xs: 0.8125rem;
   --text-sm: 0.875rem;

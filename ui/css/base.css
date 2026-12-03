@@ -77,6 +77,16 @@ td,
   font-variant-numeric: lining-nums;
 }
 
+/* Everything set in the mono font except the spaced-out capitals of .eyebrow. */
+.mono,
+.path,
+.ledger-value,
+.history-freed,
+.crumbs,
+.dir-size {
+  word-spacing: var(--mono-word-spacing);
+}
+
 .num {
   font-variant-numeric: lining-nums;
 }

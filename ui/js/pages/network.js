@@ -7,6 +7,10 @@ import { button, pageHead, stats, table, twoLine, searchBox, segmented, showErro
 
 const endpoint = (address, port) => (address ? `${address.includes(":") ? `[${address}]` : address}:${port}` : "");
 
+// An address that may wrap after each colon, so long IPv6 addresses fit the
+// table without splitting a group of digits.
+const breakable = (text) => text.split(/(?<=:)/).flatMap((part, i) => (i ? [h("wbr"), part] : [part]));
+
 function mount(root) {
   let rows = [];
   let filter = "";
@@ -21,8 +25,8 @@ function mount(root) {
     [
       { label: "Program", sort: (c) => c.process || "~", render: (c) => twoLine(c.process || "Unknown", `PID ${c.pid}`) },
       { label: "Type", tight: true, sort: (c) => c.protocol, render: (c) => c.protocol },
-      { label: "This PC", mono: true, sort: (c) => c.localPort, render: (c) => endpoint(c.localAddress, c.localPort) },
-      { label: "Other end", mono: true, sort: (c) => c.remoteAddress, render: (c) => endpoint(c.remoteAddress, c.remotePort) },
+      { label: "This PC", mono: true, sort: (c) => c.localPort, render: (c) => breakable(endpoint(c.localAddress, c.localPort)) },
+      { label: "Other end", mono: true, sort: (c) => c.remoteAddress, render: (c) => breakable(endpoint(c.remoteAddress, c.remotePort)) },
       { label: "State", tight: true, sort: (c) => c.state, render: (c) => (c.state ? chip(c.state, stateTone(c.state)) : h("span", { class: "subtle" }, "Open port")) },
     ],
     { pageSize: 250, empty: "No connections match." }
