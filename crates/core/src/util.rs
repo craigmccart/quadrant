@@ -1,14 +1,8 @@
 //! Small shared helpers. This file is shared by every module, so keep it
 //! stable: put module-specific helpers in the module that needs them.
 
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
-
-/// `CREATE_NO_WINDOW`: stops a console window flashing up when we run a
-/// command-line tool such as `schtasks` or `netstat`.
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Now, as Unix seconds.
 pub fn now_unix() -> i64 {
@@ -47,13 +41,6 @@ pub fn expand_env(template: &str) -> Option<PathBuf> {
     }
     out.push_str(rest);
     Some(PathBuf::from(out))
-}
-
-/// A `Command` that will not flash a console window.
-pub fn hidden_command(program: &str) -> Command {
-    let mut cmd = Command::new(program);
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    cmd
 }
 
 /// Encode a string as a NUL-terminated UTF-16 buffer for Win32 calls.

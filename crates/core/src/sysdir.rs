@@ -18,7 +18,8 @@ use windows::Win32::System::SystemInformation::{GetSystemDirectoryW, GetSystemWi
 
 use crate::{Error, Result};
 
-/// `CREATE_NO_WINDOW`: stops a console window flashing up, as in `util`.
+/// `CREATE_NO_WINDOW`: stops a console window flashing up when we run a
+/// command-line tool such as `schtasks`.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Call one of the "get a folder" APIs, growing the buffer if it is too small.

@@ -305,6 +305,21 @@ fn may_launch(scope: Scope, elevation: Elevation) -> bool {
     !(elevation.for_security() && matches!(scope, Scope::User))
 }
 
+/// Why a per-user uninstaller was not started. When Windows will not say
+/// whether Quadrant is elevated, the rest of the app shows standard rights,
+/// so the message says it could not confirm rather than that it is elevated.
+fn per_user_refusal(name: &str, elevation: Elevation) -> String {
+    if elevation == Elevation::Unknown {
+        format!(
+            "Quadrant could not confirm whether it is running as administrator, so it has not started the uninstaller for {name}. Remove it from Installed apps in Windows Settings instead."
+        )
+    } else {
+        format!(
+            "{name} was installed for your account only, so its uninstaller should not run with administrator rights. Reopen Quadrant without administrator rights, or remove it from Installed apps in Windows Settings."
+        )
+    }
+}
+
 /// Start the uninstaller the program registered with Windows. Returns as soon
 /// as it has started: the uninstaller shows its own window.
 ///
@@ -315,11 +330,9 @@ pub fn uninstall(id: &str) -> Result<()> {
         .into_iter()
         .find(|(eid, _, _)| eid == id)
         .ok_or_else(|| Error::not_found("That program is no longer listed. Refresh the list."))?;
-    if !may_launch(scope, crate::elevation::query()) {
-        return Err(Error::refused(format!(
-            "{} was installed for your account only, so its uninstaller should not run with administrator rights. Reopen Quadrant without administrator rights, or remove it from Installed apps in Windows Settings.",
-            entry.name
-        )));
+    let elevation = crate::elevation::query();
+    if !may_launch(scope, elevation) {
+        return Err(Error::refused(per_user_refusal(&entry.name, elevation)));
     }
     if !has_uninstaller(&entry) {
         return Err(Error::refused(format!(
@@ -468,6 +481,18 @@ mod tests {
         // If Windows will not say, assume elevated: refuse per-user ones.
         assert!(!may_launch(Scope::User, Elevation::Unknown));
         assert!(may_launch(Scope::Machine, Elevation::Unknown));
+    }
+
+    #[test]
+    fn per_user_refusal_matches_the_admin_state() {
+        let elevated = per_user_refusal("App", Elevation::Elevated);
+        assert!(elevated.contains("App was installed for your account only"));
+        assert!(elevated.contains("Reopen Quadrant without administrator rights"));
+        let unknown = per_user_refusal("App", Elevation::Unknown);
+        assert!(unknown.contains("could not confirm whether it is running as administrator"));
+        assert!(unknown.contains("has not started the uninstaller for App"));
+        assert!(unknown.contains("Installed apps in Windows Settings"));
+        assert!(!unknown.contains("Reopen Quadrant"));
     }
 
     /// A temp folder laid out like a PC: a fake System folder with
