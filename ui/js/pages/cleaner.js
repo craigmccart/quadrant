@@ -154,7 +154,8 @@ function makePage(area) {
         h(
           "div",
           { class: "clean-size" },
-          h("div", { class: "mono" }, empty ? "Nothing" : c.bytes > 0 ? fmt.bytes(c.bytes) : fmt.count(c.itemCount)),
+          // "Nothing" is a word, so it stays in the body font; figures are mono.
+          h("div", { class: empty ? null : "mono" }, empty ? "Nothing" : c.bytes > 0 ? fmt.bytes(c.bytes) : fmt.count(c.itemCount)),
           !empty && h("div", { class: "clean-count num" }, c.bytes > 0 ? fmt.plural(c.itemCount, "file") : c.itemCount === 1 ? "entry" : "entries")
         ),
         button(open ? "Hide details" : "Show details", {

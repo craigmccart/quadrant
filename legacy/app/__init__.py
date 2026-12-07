@@ -1,1 +1,0 @@
-"""WinScan application package."""

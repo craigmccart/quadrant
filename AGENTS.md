@@ -2,7 +2,7 @@
 
 Windows PC care app: one-click Health Check, junk and privacy cleaning, duplicates, large files, disk map, startup, programs, scheduled tasks, security checks, network view. Rust core with a Tauri 2 shell; the window is plain HTML/CSS/JS in WebView2. Optional advice from a model running locally (Ollama, LM Studio).
 
-Version 3 is a Rust rebuild. The old Python/CustomTkinter app (2.1) is parked in `legacy/` and is not built or maintained.
+Version 3 is a Rust rebuild. The old Python/CustomTkinter app (2.1) is no longer in this tree: it is preserved at the git tag `python-2.1` and is not built or maintained.
 
 ## Layout
 
@@ -21,8 +21,8 @@ Version 3 is a Rust rebuild. The old Python/CustomTkinter app (2.1) is parked in
   - `js/api.js` - every backend call. `js/mock.js` - fake backend used only in a browser preview.
   - `js/pages/*.js` - one module per page. `js/dial.js` - the health dial.
   - `fonts/` (SIL OFL), `img/icons.svg` (Lucide, built by `tools/build-icons.mjs`).
-- `tools/build-logo.mjs` - renders the README logo PNGs in `assets/`. `tools/cdp.mjs` - drives a debug build through the WebView2 DevTools port for screenshots and checks.
-- `brand.md` - design direction and tokens. `legacy/` - the Python app.
+- `tools/build-app-icon.mjs` - draws the app icon, `src-tauri/icons/icon.ico` (16 to 256 px), from the mark. Plain Node, no browser; `--preview DIR` writes PNGs to check by eye. `tools/build-logo.mjs` - renders the README logo PNGs in `assets/`. `tools/cdp.mjs` - drives a debug build through the WebView2 DevTools port for screenshots and checks.
+- `brand.md` - design direction and tokens. The old Python app lives at the tag `python-2.1`, not in this tree.
 
 ## Run / build / test
 
