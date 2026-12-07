@@ -1,0 +1,289 @@
+# Release build. Pushing a tag such as v3.0.0 builds Quadrant.exe, writes a
+# SHA-256 checksum file, records a signed build provenance attestation and
+# opens a DRAFT GitHub Release with both files attached. Craig reviews the
+# draft and publishes it by hand.
+#
+# Running it from the Actions tab is a dry run: build, checksum and
+# attestation only, with the files kept as a workflow artifact. No release.
+#
+# The exe is unsigned on purpose. The checksum and the attestation are how
+# people check a download really came from this repo.
+#
+# Three jobs, each with only the access it needs:
+#   build   - compiles, which runs third-party crate build scripts, so it
+#             can only read the repo.
+#   attest  - can mint attestations but builds nothing.
+#   release - can write releases but neither builds nor attests.
+#
+# No caching anywhere. A cache saved by another branch must never feed a
+# release build, and releases are rare enough that the extra minutes do
+# not matter.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  # Dry run from the Actions tab. Never creates a release.
+  workflow_dispatch:
+
+# Nothing by default. Each job asks for what it needs.
+permissions: {}
+
+# One run at a time per tag or branch. A release build is never cancelled
+# half way; a second run waits for the first.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Keep in step with ci.yml, so releases build with the toolchain CI tested.
+  RUST_TOOLCHAIN: "1.96.1"
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    name: Build Quadrant.exe
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      # Full history, so the "is this tag on master" check below can see
+      # how the tagged commit relates to master.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+
+      # Cargo.toml and tauri.conf.json must agree on the version. On a tag
+      # push the tag must also be "v" plus that version.
+      - name: Check version numbers
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $json = cargo metadata --no-deps --format-version 1
+          if ($LASTEXITCODE -ne 0) {
+            Write-Output "::error::cargo metadata failed."
+            exit 1
+          }
+          $meta = ($json -join "`n") | ConvertFrom-Json
+          $cargoVersion = @($meta.packages | Where-Object { $_.name -eq 'quadrant' })[0].version
+          $tauriVersion = (Get-Content -Raw -LiteralPath 'src-tauri/tauri.conf.json' | ConvertFrom-Json).version
+          Write-Output "Cargo.toml (quadrant package): $cargoVersion"
+          Write-Output "src-tauri/tauri.conf.json:     $tauriVersion"
+
+          if ([string]::IsNullOrWhiteSpace($cargoVersion) -or [string]::IsNullOrWhiteSpace($tauriVersion)) {
+            Write-Output "::error::Could not read a version from Cargo.toml or src-tauri/tauri.conf.json."
+            exit 1
+          }
+          # -cne is a case-sensitive comparison. Plain -ne ignores case.
+          if ($cargoVersion -cne $tauriVersion) {
+            Write-Output "::error::Version mismatch: Cargo.toml says $cargoVersion but src-tauri/tauri.conf.json says $tauriVersion. Set both to the same version."
+            exit 1
+          }
+
+          if ($env:EVENT_NAME -eq 'push' -and $env:REF_TYPE -eq 'tag') {
+            $expected = "v$cargoVersion"
+            if ($env:REF_NAME -cne $expected) {
+              Write-Output "::error::Tag $($env:REF_NAME) does not match version $cargoVersion. Either delete the tag and push $expected, or set the version in Cargo.toml and src-tauri/tauri.conf.json to match the tag."
+              exit 1
+            }
+            Write-Output "Tag $($env:REF_NAME) matches version $cargoVersion."
+          } else {
+            Write-Output "Dry run, no tag to compare. Version is $cargoVersion."
+          }
+
+      # Only release code that has landed on master. The repo is public, so
+      # this fetch needs no stored credentials.
+      - name: Check the tag is on master
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch --no-tags origin master
+          if git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "Tag $TAG ($GITHUB_SHA) is on master."
+          else
+            rc=$?
+            if [ "$rc" -eq 1 ]; then
+              echo "::error::Tag $TAG points at $GITHUB_SHA, which is not on master. Merge the change into master first, then tag a commit on master."
+            else
+              echo "::error::Could not compare tag $TAG with master (git exit code $rc)."
+            fi
+            exit 1
+          fi
+
+      - name: cargo build --release
+        run: cargo build --release --locked -p quadrant
+
+      # Checksum line in sha256sum format: 64 lowercase hex characters, two
+      # spaces, the file name, one LF. printf writes the bytes exactly, with
+      # no BOM and no CRLF.
+      - name: Stage exe and write checksum
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp target/release/Quadrant.exe dist/Quadrant.exe
+          cd dist
+          hash="$(sha256sum Quadrant.exe | cut -d ' ' -f 1)"
+          if [[ ! "$hash" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Unexpected sha256sum output: $hash"
+            exit 1
+          fi
+          printf '%s  %s\n' "$hash" "Quadrant.exe" > Quadrant.exe.sha256
+          cat Quadrant.exe.sha256
+          sha256sum --check --strict Quadrant.exe.sha256
+
+      # Hands both files to the next jobs. Kept for 7 days only.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quadrant-release
+          path: |
+            dist/Quadrant.exe
+            dist/Quadrant.exe.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    name: Attest build provenance
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # id-token: get a short-lived signing certificate from Sigstore.
+    # attestations: store the attestation against this repo.
+    # Nothing else: no checkout, no build, no release access.
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: quadrant-release
+          path: dist
+
+      # Proves the exe arrived intact and the checksum file works on Linux.
+      - name: Check checksum
+        working-directory: dist
+        run: sha256sum --check --strict Quadrant.exe.sha256
+
+      # Signed record that this exe was built by this workflow from this
+      # commit. Users check it with "gh attestation verify". A dry run also
+      # makes a real attestation, tied to the branch commit. That is harmless.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/Quadrant.exe
+
+  release:
+    name: Create draft release
+    needs: attest
+    # Tag pushes only. A dry run from the Actions tab stops after attest.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # Only to read CHANGELOG.md for the release notes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: quadrant-release
+          path: dist
+
+      - name: Check checksum
+        working-directory: dist
+        run: sha256sum --check --strict Quadrant.exe.sha256
+
+      # Release notes are the CHANGELOG.md lines under "## [<version>]", up
+      # to the next "## [" heading or the end of the file. index() matches
+      # plain text, so "[" is not treated as a pattern. Link definition lines
+      # such as "[3.0.0]: https://..." are dropped. Fails if the section is
+      # missing or empty.
+      - name: Write release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          export VERSION
+          notes="$RUNNER_TEMP/release-notes.md"
+          if [ ! -f CHANGELOG.md ]; then
+            echo "::error::CHANGELOG.md not found. Add it with a '## [$VERSION]' section."
+            exit 1
+          fi
+          status=0
+          awk '
+            BEGIN { want = "## [" ENVIRON["VERSION"] "]" }
+            index($0, want) == 1 { found = 1; next }
+            found && index($0, "## [") == 1 { exit }
+            found && /^\[[^]]+\]: / { next }
+            found { print }
+            END { if (!found) exit 2 }
+          ' CHANGELOG.md > "$notes" || status=$?
+          if [ "$status" -eq 2 ]; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' heading. Add a section for this version."
+            exit 1
+          elif [ "$status" -ne 0 ]; then
+            echo "::error::Could not read CHANGELOG.md (awk exit code $status)."
+            exit 1
+          fi
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::error::The '## [$VERSION]' section of CHANGELOG.md is empty. Write the release notes there."
+            exit 1
+          fi
+          printf '\nHow to check this download: %s/%s#download-and-check\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" >> "$notes"
+          cat "$notes"
+
+      # Stops a re-run making a second draft for the same tag. Lists every
+      # release, drafts included ("gh release view" can miss drafts), and
+      # compares tag names as plain text.
+      - name: Check no release exists for this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          existing="$(gh release list --limit 1000 --json tagName,isDraft --jq '.[] | [.tagName, .isDraft] | @tsv')"
+          found="$(printf '%s\n' "$existing" | awk -F '\t' '
+            $1 == ENVIRON["TAG"] { print ($2 == "true" ? "draft" : "published"); exit }
+          ')"
+          if [ "$found" = "draft" ]; then
+            echo "::error::A draft release for $TAG already exists. Delete that draft on the Releases page (keep the tag), then re-run this job."
+            exit 1
+          elif [ -n "$found" ]; then
+            echo "::error::A published release for $TAG already exists. A new release needs a new version and tag."
+            exit 1
+          fi
+          echo "No release exists for $TAG yet."
+
+      # Draft only. Craig reviews the draft and publishes it himself.
+      # --verify-tag stops gh from creating the tag if it is somehow missing.
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          VERSION="${TAG#v}"
+          gh release create "$TAG" \
+            --draft \
+            --verify-tag \
+            --title "Quadrant $VERSION" \
+            --notes-file "$RUNNER_TEMP/release-notes.md" \
+            dist/Quadrant.exe \
+            dist/Quadrant.exe.sha256
