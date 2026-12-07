@@ -12,7 +12,7 @@ Version 3 is a Rust rebuild. The old Python/CustomTkinter app (2.1) is no longer
   - `fsops.rs`, `fsops/walk.rs` - safe deletion through a handle, protected paths, parallel walk.
   - `diskmap.rs`, `largefiles.rs`, `duplicates.rs` - the file tools.
   - `system.rs`, `startup.rs`, `programs.rs`, `tasks.rs`, `network.rs`, `security.rs` - the inspection tools.
-  - `shell.rs` - opens Windows pages from a fixed id allowlist. `elevation.rs` - admin check and relaunch.
+  - `shell.rs` - opens Windows pages from a fixed id allowlist. `elevation.rs` - admin check and relaunch. `sysdir.rs` - full paths to the Windows programs we start.
   - `ai.rs` - optional advice from a local model server. Loopback addresses only.
   - `health.rs` - Health Check orchestration and scoring. `history.rs` - clean-up receipts.
 - `src-tauri/` - the app shell. `commands.rs` is the full list of what the web view may call. `state.rs` holds scan results between calls. `chrome.rs` tints the native title bar.
@@ -40,6 +40,7 @@ Checking the real app: set `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debug
 
 - Destructive commands take ids, never paths. Ids are resolved in the core against the category allowlist, a fresh listing, or the scan kept in `AppState`. Keep it that way.
 - Deleting never follows junctions or symlinks, never removes a category root, and counts locked files as skipped. Each rule has a test in `cleanup.rs` or `fsops.rs`. Do not weaken one without changing its test on purpose.
+- Never start a Windows program by bare name: get its full path from `sysdir.rs`, so a file planted beside a portable `Quadrant.exe` cannot stand in for it.
 - Tests must not touch real system locations, the real Run keys, or open windows. Use temp folders and scratch keys.
 - The UI builds DOM with `h()` from `js/dom.js`, never HTML strings: file and program names are untrusted text. The CSP in `tauri.conf.json` has no `unsafe-inline`; set styles through the `style` prop (CSSOM).
 - The web view gets no Tauri plugins. New capability means a new command in `commands.rs`.

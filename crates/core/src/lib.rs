@@ -28,6 +28,7 @@ pub mod programs;
 pub mod security;
 pub mod shell;
 pub mod startup;
+pub mod sysdir;
 pub mod system;
 pub mod tasks;
 

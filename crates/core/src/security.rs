@@ -13,7 +13,7 @@ use winreg::enums::{KEY_READ, KEY_WOW64_64KEY};
 use winreg::HKLM;
 
 use crate::model::{SecurityCheck, Status};
-use crate::util::hidden_command;
+use crate::sysdir;
 
 /// How long the PowerShell probe may run before we give up on it.
 const PS_TIMEOUT: Duration = Duration::from_secs(15);
@@ -88,7 +88,11 @@ pub fn parse_probe(text: &str) -> Probe {
 
 /// Run the probe, killing it if it overruns.
 fn run_probe() -> Probe {
-    let child = hidden_command("powershell.exe")
+    // Full path from the real System folder, never a bare name: see `sysdir`.
+    let Ok(powershell) = sysdir::powershell() else {
+        return Probe::default();
+    };
+    let child = sysdir::command(&powershell)
         .args(["-NoProfile", "-NonInteractive", "-Command", PS_SCRIPT])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
