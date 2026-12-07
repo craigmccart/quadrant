@@ -81,6 +81,50 @@ Version 3.0.0 is a full rebuild in Rust. The old Python app (2.1) is preserved a
 
 Checked so far on one Windows 11 PC: Health Check, the Junk Cleaner scan, Startup, Security, duplicate and large file removal on test files, and local model advice through Ollama. Not yet checked: a full junk or privacy clean on a real machine, and running as administrator. Scheduled Tasks currently needs Windows in English. Treat it as a beta.
 
+## Download and check
+
+Get Quadrant from the [Releases page](https://github.com/craigmccart/quadrant/releases). Download both `Quadrant.exe` and `Quadrant.exe.sha256`. It is one portable file with no installer: put it in any folder and run it.
+
+It needs the WebView2 runtime, which comes with Windows 11 and current Windows 10.
+
+Each release is built on GitHub Actions from this repository. It comes with a checksum file and a build attestation, so you can check your copy is the one this repository built.
+
+### Windows SmartScreen
+
+`Quadrant.exe` is not code-signed, and a new download has no reputation with Microsoft yet. So the first time you run it, Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+SmartScreen cannot tell you where an unsigned file came from. The two checks below can, so it is worth running them first.
+
+### Check the checksum
+
+This shows your copy matches the file on the release page, byte for byte. In PowerShell, go to the folder you downloaded to and run:
+
+```powershell
+Get-FileHash .\Quadrant.exe -Algorithm SHA256
+```
+
+Compare the `Hash` it prints with the long string at the start of `Quadrant.exe.sha256` (you can open it in Notepad). Upper or lower case does not matter.
+
+Or let PowerShell compare them. This prints `True` when they match and `False` when they do not:
+
+```powershell
+(Get-FileHash .\Quadrant.exe -Algorithm SHA256).Hash -eq (Get-Content .\Quadrant.exe.sha256).Split(' ')[0]
+```
+
+If they do not match, delete the download and get it again from the Releases page.
+
+### Check where it was built
+
+This needs [GitHub CLI](https://cli.github.com), signed in with a GitHub account (run `gh auth login` once). Then, in the download folder:
+
+```powershell
+gh attestation verify .\Quadrant.exe --repo craigmccart/quadrant
+```
+
+A pass means the file was built by this repository's GitHub Actions workflow, from a commit in this repository, and has not changed since. If the file was changed, or built somewhere else, the check fails.
+
+Prefer to build it yourself? See [Quick Start](#quick-start).
+
 ## Prerequisites
 
 - **Windows 10 or 11** with the WebView2 runtime (included with Windows 11 and current Windows 10)
