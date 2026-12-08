@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Windows Sandbox set-up for testing Quadrant. -->
+<!-- Double-click this file on the host to start a fresh, throwaway sandbox. -->
+<!-- Everything inside the sandbox is wiped when you close it. -->
+<!-- The paths below assume the repo is at C:\Repos\WinScan. -->
+<!-- If yours is somewhere else, change the two HostFolder lines that start with C:\Repos\WinScan. -->
+<!-- Every HostFolder must already exist on the host, or the sandbox will not start. -->
+<!-- Before the first run, create C:\QuadrantSandbox\results on the host. -->
+<Configuration>
+  <!-- No network: nothing in the sandbox can reach the internet or your LAN. -->
+  <Networking>Disable</Networking>
+  <!-- No graphics card passthrough: software drawing only. -->
+  <vGPU>Disable</vGPU>
+  <!-- No microphone, camera, printers or shared clipboard. -->
+  <AudioInput>Disable</AudioInput>
+  <VideoInput>Disable</VideoInput>
+  <PrinterRedirection>Disable</PrinterRedirection>
+  <ClipboardRedirection>Disable</ClipboardRedirection>
+  <!-- 4 GB of memory for the sandbox. -->
+  <MemoryInMB>4096</MemoryInMB>
+  <MappedFolders>
+    <!-- The built app, read-only. Holds Quadrant.exe and, if you saved it there, the WebView2 installer. -->
+    <MappedFolder>
+      <HostFolder>C:\Repos\WinScan\dist</HostFolder>
+      <SandboxFolder>C:\Quadrant</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <!-- This kit, read-only, so nothing in the sandbox can change the scripts. -->
+    <MappedFolder>
+      <HostFolder>C:\Repos\WinScan\tools\sandbox</HostFolder>
+      <SandboxFolder>C:\QuadrantKit</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+    <!-- The only writable folder: logs, results and screenshots land here and survive the sandbox closing. -->
+    <MappedFolder>
+      <HostFolder>C:\QuadrantSandbox\results</HostFolder>
+      <SandboxFolder>C:\QuadrantResults</SandboxFolder>
+      <ReadOnly>false</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <!-- Runs once at sign-in: sets up the test data and desktop shortcuts. It does not start Quadrant. -->
+  <LogonCommand>
+    <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\QuadrantKit\setup.ps1</Command>
+  </LogonCommand>
+</Configuration>
