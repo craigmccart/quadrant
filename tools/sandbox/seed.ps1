@@ -199,7 +199,7 @@ Invoke-KitStep 'Kit folders' {
     # Marker programs run as the standard user too, so they must be able to
     # write here.
     $icacls = Join-Path $Win 'System32\icacls.exe'
-    $out = & $icacls $KitMarkers /grant '*S-1-5-32-545:(OI)(CI)M' 2>&1
+    $out = Invoke-KitNative $icacls @($KitMarkers, '/grant', '*S-1-5-32-545:(OI)(CI)M')
     if ($LASTEXITCODE -ne 0) { throw ('icacls failed: ' + ($out -join ' ')) }
 }
 
@@ -474,7 +474,7 @@ Invoke-KitStep 'Scheduled tasks under \QuadrantTest' {
     # Build fake rows from the real CSV of the Toggle task, so the column
     # count matches whatever this Windows build prints.
     $schtasks = Join-Path $Win 'System32\schtasks.exe'
-    $out = @(& $schtasks /query /tn '\QuadrantTest\Quadrant Test Toggle' /fo csv /v 2>$null)
+    $out = @(Invoke-KitNative $schtasks @('/query', '/tn', '\QuadrantTest\Quadrant Test Toggle', '/fo', 'csv', '/v'))
     $lines = @($out | Where-Object { $_ -match '^\s*"' })
     $header = $null
     $row = $null
@@ -519,7 +519,7 @@ Invoke-KitStep 'Scheduled tasks under \QuadrantTest' {
         Add-KitPlant -Id ('task-' + $n) -Label ('Scheduled task ' + $n) -Path ('\QuadrantTest\' + $n) -Kind 'task' -Note 'Quadrant only switches tasks on or off. It never deletes them.'
     }
     # Keep the raw CSV, to compare with what Quadrant shows.
-    $all = & $schtasks /query /fo csv /v 2>$null
+    $all = Invoke-KitNative $schtasks @('/query', '/fo', 'csv', '/v')
     [System.IO.File]::WriteAllLines((Join-Path $KitResults 'tasks-at-seed.csv'), [string[]]@($all))
 }
 
@@ -792,7 +792,7 @@ function Invoke-KitDiskpart {
     param([string]$Label, [string[]]$Commands)
     $scriptFile = Join-Path $KitTest ('diskpart-' + $Label + '.txt')
     [System.IO.File]::WriteAllLines($scriptFile, $Commands)
-    $out = & (Join-Path $Win 'System32\diskpart.exe') /s $scriptFile 2>&1
+    $out = Invoke-KitNative (Join-Path $Win 'System32\diskpart.exe') @('/s', $scriptFile)
     foreach ($line in @($out)) { if ("$line".Trim()) { Write-KitLog ('diskpart: ' + $line) } }
     return $LASTEXITCODE
 }
@@ -858,6 +858,65 @@ Invoke-KitStep 'Drive whose Recycle Bin is too small (1 MB)' {
     $d = $vol.DriveLetter
     [void]$State.vhds.Add([ordered]@{ letter = $d; label = 'QTSmallBin'; guid = $guid; purpose = 'Recycle Bin limited to 1 MB' })
     Set-KitFile -Id 'smallbin-big' -Label ('Old 55 MB file on ' + $d + ' (Recycle Bin too small)') -Path ($d + '\smallbin-big.bin') -Size (55 * $MB) -E1 'kept-nobin' -E2 'kept-nobin'
+}
+
+# ---------------------------------------------------------------- Security page buttons
+
+# Quadrant's Security page shows an "Open settings" button only for a check
+# that is not rated Good (security.rs, check()). On a fresh sandbox several
+# checks may be Good, so their buttons would never appear and those page
+# links could not be tested. Each change below drops one check below Good.
+# They happen inside the sandbox only, need no restart, and vanish with it.
+# "Prepare pass 2" runs them again, so both passes see the same buttons.
+Invoke-KitStep 'Security page: make each page button appear' {
+    # Restart for updates (button opens windows-update). An empty
+    # RebootRequired key is what Windows Update leaves while it waits for a
+    # restart. Nothing restarts.
+    Confirm-KitRegKey 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
+    Write-KitLog 'Restart for updates: RebootRequired key set.'
+
+    # Remote Desktop (button opens remote-desktop). 0 means connections are
+    # allowed. The sandbox has no network, so nothing can connect.
+    Set-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name 'fDenyTSConnections' -Value 0 -Type DWord
+    Write-KitLog 'Remote Desktop: fDenyTSConnections set to 0.'
+
+    # Firewall (button opens firewall). Off for public networks only. netsh
+    # tells the firewall service, which also updates the value Quadrant reads.
+    $out = Invoke-KitNative (Join-Path $Win 'System32\netsh.exe') @('advfirewall', 'set', 'publicprofile', 'state', 'off')
+    Write-KitLog ('Firewall: netsh said ' + ($out -join ' ').Trim())
+    if ($LASTEXITCODE -ne 0) {
+        $fw = 'HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile'
+        Confirm-KitRegKey $fw
+        Set-ItemProperty -LiteralPath $fw -Name 'EnableFirewall' -Value 0 -Type DWord
+        Write-KitLog 'Firewall: netsh failed, so EnableFirewall=0 was written for the public profile directly.' 'WARN'
+    }
+
+    # User Account Control (button opens uac). "Never asks" is rated below
+    # Good. Only set while UAC is on: if UAC is off it is already rated below
+    # Good. From now on, administrator starts elevate without a prompt.
+    $sys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+    $lua = (Get-ItemProperty -LiteralPath $sys -Name 'EnableLUA' -ErrorAction SilentlyContinue).EnableLUA
+    if ($lua -ne 0) {
+        Set-ItemProperty -LiteralPath $sys -Name 'ConsentPromptBehaviorAdmin' -Value 0 -Type DWord
+        Write-KitLog 'User Account Control: ConsentPromptBehaviorAdmin set to 0 (elevate without asking).'
+    } else {
+        Write-KitLog 'User Account Control: already off, nothing changed.'
+    }
+
+    # Antivirus (button opens windows-security). Real-time protection off,
+    # best effort: Tamper Protection may refuse, and Windows can take a while
+    # to report it. If Antivirus still shows Good, its button does not appear
+    # and the checklist says to record that.
+    try {
+        Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
+        Write-KitLog 'Antivirus: asked Microsoft Defender to switch real-time protection off.'
+    } catch {
+        Write-KitLog ('Antivirus: could not switch real-time protection off: ' + $_.Exception.Message) 'WARN'
+    }
+
+    # Drive encryption (button opens device-encryption). Nothing to change:
+    # the sandbox drive is not BitLocker-protected, which Quadrant rates either
+    # "not encrypted" or "Could not be checked". Both show the button.
 }
 
 # ---------------------------------------------------------------- planted page handlers (pass 2 only)

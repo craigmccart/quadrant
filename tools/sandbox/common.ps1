@@ -314,6 +314,18 @@ function Invoke-KitStep {
     }
 }
 
+# Run a Windows program by full path and return its output lines, stdout and
+# stderr together. Windows PowerShell 5.1 turns each stderr line into an error
+# record, and inside Invoke-KitStep ($ErrorActionPreference = 'Stop') the
+# first one would stop the whole step. Here the preference is 'Continue', so a
+# message on stderr is just more output. The exit code is in $LASTEXITCODE.
+function Invoke-KitNative {
+    param([string]$FilePath, [string[]]$ArgumentList = @())
+    $ErrorActionPreference = 'Continue'
+    $lines = @(& $FilePath @ArgumentList 2>&1 | ForEach-Object { "$_" })
+    return $lines
+}
+
 function Add-KitProblem {
     param([string]$Message)
     Write-KitLog $Message 'PROBLEM'

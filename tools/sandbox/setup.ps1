@@ -156,7 +156,7 @@ if ($policy) {
     $facts.enableLua = $policy.EnableLUA
     $facts.consentPromptBehaviorAdmin = $policy.ConsentPromptBehaviorAdmin
 }
-$whoami = @(& (Join-Path $env:SystemRoot 'System32\whoami.exe') /groups 2>$null)
+$whoami = @(Invoke-KitNative (Join-Path $env:SystemRoot 'System32\whoami.exe') @('/groups'))
 $label = @($whoami | Where-Object { $_ -match 'Mandatory Label\\' }) | Select-Object -First 1
 $facts.integrity = 'unknown'
 if ($label -and ($label -match 'Mandatory Label\\(\S+ \S+ Level|\S+ Level)')) { $facts.integrity = $Matches[1] }
@@ -200,6 +200,14 @@ if ($facts.setupElevated) {
 }
 Set-KitLog 'setup-log.txt'
 $elevatedResult = Read-KitJson $ElevatedResultPath
+
+# seed.ps1 sets "elevate without asking" when UAC is on, so the Security page
+# shows its User Account Control button. Say so in the read me.
+$after = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction SilentlyContinue
+if ($after -and ($facts.uacMode -eq 'normal') -and ($after.ConsentPromptBehaviorAdmin -eq 0) -and ($facts.consentPromptBehaviorAdmin -ne 0)) {
+    $facts.uacText = 'Normal UAC, but the kit has set it to elevate without asking, so Quadrant''s Security page shows a User Account Control button. The standard start runs with standard rights. The administrator start will not show a prompt.'
+    Write-KitLog ('UAC after seeding: ConsentPromptBehaviorAdmin=' + $after.ConsentPromptBehaviorAdmin)
+}
 
 # ---------------------------------------------------------------- shortcuts
 

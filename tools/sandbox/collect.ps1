@@ -170,7 +170,7 @@ function Test-KitPresent {
             return (@((Get-Item -LiteralPath $Plant.path).GetValueNames()) -contains $Plant.value)
         }
         'task' {
-            & $schtasks /query /tn $Plant.path 2>$null | Out-Null
+            [void](Invoke-KitNative $schtasks @('/query', '/tn', $Plant.path))
             return ($LASTEXITCODE -eq 0)
         }
         default { return [QuadrantKit.Native]::Facts($Plant.path).Exists }
@@ -335,7 +335,7 @@ $taskNames = @('Quadrant Test Toggle', 'Quadrant Test Author', 'Quadrant Test Fo
 $taskLines = New-Object System.Collections.ArrayList
 $taskState = @{}
 foreach ($t in $taskNames) {
-    $out = @(& $schtasks /query /tn ('\QuadrantTest\' + $t) /fo LIST /v 2>&1)
+    $out = @(Invoke-KitNative $schtasks @('/query', '/tn', ('\QuadrantTest\' + $t), '/fo', 'LIST', '/v'))
     [void]$taskLines.Add('==== \QuadrantTest\' + $t)
     foreach ($l in $out) { [void]$taskLines.Add("$l") }
     [void]$taskLines.Add('')
@@ -344,7 +344,7 @@ foreach ($t in $taskNames) {
     Add-KitResult 'INFO' ('Task ' + $t + ': ' + $taskState[$t])
 }
 Save-KitText 'tasks.txt' $taskLines
-Save-KitText 'tasks-all.csv' @(& $schtasks /query /fo csv /v 2>$null)
+Save-KitText 'tasks-all.csv' @(Invoke-KitNative $schtasks @('/query', '/fo', 'csv', '/v'))
 
 if ($Pass -eq '1') {
     if ($taskState['Quadrant Test Author'] -eq 'Disabled') {

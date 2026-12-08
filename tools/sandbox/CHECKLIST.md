@@ -1,40 +1,48 @@
 # Quadrant sandbox checklist
 
-This walks you through testing Quadrant 3.0.0 inside Windows Sandbox, in two passes: first with standard rights, then as administrator.
+This tests Quadrant 3.0.0 inside Windows Sandbox, in two passes: first with standard rights, then as administrator.
 
 Each step has three parts:
 
-- **Do:** what to click or type. Labels in quotes are exactly what is on screen.
-- **Expect:** what should happen. Messages in quotes come straight from Quadrant's code.
-- A tick box. Tick it if what you saw matched. If it did not, leave it empty and write what happened under it.
+- **Do:** what to click or type. Labels in quotes are what is on screen.
+- **Expect:** what should happen. Messages in quotes come from Quadrant's code.
+- A tick box. Tick it if what you saw matched. If not, leave it empty and write what happened under it.
 
-Some steps say **Record what happens**. That means the code does not settle the answer, so there is no right or wrong. Just note what you saw.
+**Record what happens** means the code does not settle the answer. There is no right or wrong: just note what you saw.
 
 ## How to use this file
 
-Copy this file into `C:\QuadrantSandbox\results` on the host (step 3 does this) and tick the boxes in that copy. You can also read it inside the sandbox with the "Open the checklist" desktop icon, but you cannot save ticks there.
+- Copy it into `C:\QuadrantSandbox\results` on the host (step 3 does this).
+- Tick the boxes in that copy.
+- You can also read it in the sandbox with "Open the checklist", but you cannot save ticks there.
 
 ## If a box says DECOY RAN
 
-At any step, if a box appears that starts with "DECOY RAN":
+At any step, if a box starting "DECOY RAN" appears:
 
 1. Stop. Leave the box on screen.
-2. Take a screenshot (Ctrl+Alt+S, or double-click "Take a screenshot" and wait 3 seconds).
+2. Take a screenshot.
 3. Write down the step number.
 4. Click OK, then carry on.
 
 A decoy is a harmless test program planted where Quadrant should never look. If one runs, it is the most important thing to report.
 
-## Taking screenshots
+## Screenshots
 
-Press Ctrl+Alt+S, or double-click "Take a screenshot" on the desktop. Either way it waits 3 seconds, then saves the whole screen into the results folder and shows "Screenshot saved" for 2 seconds. Take one whenever something looks wrong, and for every result box the steps mention.
+- Press Ctrl+Alt+S, or double-click "Take a screenshot".
+- It waits 3 seconds, saves the whole screen, then shows "Screenshot saved" for 2 seconds.
+- Take one whenever something looks wrong, and wherever a step asks.
 
 ## The two test drives
 
-Set-up makes two small extra drives. This checklist calls them R: and S:. "Read me first" shows the real letters. If they differ, use those.
+Set-up makes two small extra drives. "Read me first" shows their real letters; if they are not R: and S:, use those.
 
 - R: has no Recycle Bin at all.
-- S: has a Recycle Bin limited to 1 MB, so big files do not fit.
+- S: has a Recycle Bin of only 1 MB, so big files do not fit.
+
+## Folder picker
+
+Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a folder" card. All three open the same Windows folder picker, titled "Choose a folder". Steps below test each one, in both passes.
 
 ---
 
@@ -42,9 +50,13 @@ Set-up makes two small extra drives. This checklist calls them R: and S:. "Read 
 
 ### 1. Get the right code
 
-**Do:** In `C:\Repos\WinScan`, run `git checkout master` then `git pull`. Make sure `C:\Repos\WinScan\tools\sandbox` holds this kit. If the kit's pull request is not merged yet, copy its `tools\sandbox` folder into `C:\Repos\WinScan\tools\sandbox`.
+**Do:**
+- In `C:\Repos\WinScan`, run `git checkout master` then `git pull`.
+- Make sure `C:\Repos\WinScan\tools\sandbox` holds this kit. If the kit's pull request is not merged yet, copy its `tools\sandbox` folder there.
 
-**Expect:** `git log -1` shows the latest master commit, which includes PR 7 (and PR 4). PR 6 (the folder picker update) was still open when this kit was written. If it has been merged since, the pull brings it in, which is fine.
+**Expect:**
+- `git log -1` shows the latest master. That includes PR 4, PR 7 and PR 8.
+- PR 6 (the folder picker update) was still open when this was written. If it has been merged since, the pull brings it in, which is fine. Note which you tested.
 
 - [ ] Matches
 
@@ -52,23 +64,29 @@ Set-up makes two small extra drives. This checklist calls them R: and S:. "Read 
 
 **Do:** In `C:\Repos\WinScan`, run `build.bat`.
 
-**Expect:** It finishes without errors and `C:\Repos\WinScan\dist\Quadrant.exe` exists, about 13 MB, with today's date.
+**Expect:** It finishes without errors. `dist\Quadrant.exe` exists, about 13 MB, dated today.
 
 - [ ] Matches
 
 ### 3. Make the results folder
 
-**Do:** Create `C:\QuadrantSandbox\results`. If it already has `pass1` or `pass2` folders from an earlier run, move them somewhere else first. Copy this file (`tools\sandbox\CHECKLIST.md`) into it.
+**Do:**
+- Create `C:\QuadrantSandbox\results`.
+- If it already has `pass1` or `pass2` folders, move them somewhere else.
+- Copy this file (`tools\sandbox\CHECKLIST.md`) into it.
 
-**Expect:** `C:\QuadrantSandbox\results` exists and holds a copy of this checklist. Tick the boxes in that copy from now on.
+**Expect:** The folder exists and holds this checklist. Tick boxes in that copy from now on.
 
 - [ ] Matches
 
 ### 4. WebView2 installer (only if needed)
 
-**Do:** Skip this unless an earlier sandbox run said WebView2 was missing. If it did: go to https://developer.microsoft.com/en-us/microsoft-edge/webview2/ and, under "Evergreen Standalone Installer", download the x64 one. Save it as `C:\Repos\WinScan\dist\MicrosoftEdgeWebView2RuntimeInstallerX64.exe`.
+**Do:** Skip this unless an earlier run said WebView2 was missing. If it did:
+- Go to https://developer.microsoft.com/en-us/microsoft-edge/webview2/
+- Under "Evergreen Standalone Installer", download the x64 one.
+- Save it as `C:\Repos\WinScan\dist\MicrosoftEdgeWebView2RuntimeInstallerX64.exe`.
 
-**Expect:** The file is in `dist`. Set-up checks it is signed by Microsoft before running it. The sandbox never downloads anything itself.
+**Expect:** The file is in `dist`. Set-up checks Microsoft signed it before running it. The sandbox never downloads anything.
 
 - [ ] Matches, or skipped
 
@@ -76,7 +94,11 @@ Set-up makes two small extra drives. This checklist calls them R: and S:. "Read 
 
 **Do:** Double-click `C:\Repos\WinScan\tools\sandbox\quadrant.wsb`.
 
-**Expect:** A Windows Sandbox window opens. A PowerShell window appears and runs for a few minutes while it plants about 1.4 GB of test files. If Windows asks "Do you want to allow this app to make changes to your device?", click Yes (set-up needs this once). At the end, "Read me first" opens in a window with large text.
+**Expect:**
+- A Windows Sandbox window opens.
+- A PowerShell window runs for a few minutes (it plants about 1.4 GB of test files).
+- If Windows asks "Do you want to allow this app to make changes to your device?", click Yes.
+- At the end, "Read me first" opens in large text.
 
 - [ ] Matches
 
@@ -88,15 +110,26 @@ Set-up makes two small extra drives. This checklist calls them R: and S:. "Read 
 
 **Do:** Read it. Use "Bigger text" or "Smaller text" if needed.
 
-**Expect:** It says Quadrant was copied, WebView2 was found or installed, and the test data was planted with no problems. It lists the two test drives. If anything says MISSING or NOT COPIED, follow what it says and start again. Write down the "UAC MODE" line in your notes: it explains how the standard and administrator starts work in this sandbox.
+**Expect:**
+- Quadrant was copied.
+- WebView2 was found or installed.
+- The test data was planted with no problems.
+- Two test drives are listed.
+- If anything says MISSING or NOT COPIED, follow what it says and start again.
+- Copy the "UAC MODE" line into your notes.
 
 - [ ] Matches
 
 ### 7. Check the desktop
 
-**Do:** Look at the desktop.
-
-**Expect:** These icons: "1 Start Quadrant (standard)", "2 Collect pass 1 results", "3 Prepare pass 2", "4 Start Quadrant (administrator)", "5 Collect pass 2 results", "Take a screenshot", "Change a scanned file", "Open the read me", "Open the checklist", and the file "Read me first.txt".
+**Expect these icons:**
+- "1 Start Quadrant (standard)"
+- "2 Collect pass 1 results"
+- "3 Prepare pass 2"
+- "4 Start Quadrant (administrator)"
+- "5 Collect pass 2 results"
+- "Take a screenshot", "Change a scanned file", "Open the read me", "Open the checklist"
+- The file "Read me first.txt"
 
 - [ ] Matches
 
@@ -104,15 +137,21 @@ Set-up makes two small extra drives. This checklist calls them R: and S:. "Read 
 
 **Do:** Press Ctrl+Alt+S.
 
-**Expect:** About 3 seconds later, a small box says "Screenshot saved: shot-..." and closes by itself. If nothing happens, double-click "Take a screenshot" instead, and use that from now on.
+**Expect:** About 3 seconds later, "Screenshot saved: shot-..." shows and closes by itself. If nothing happens, use the "Take a screenshot" icon from now on.
 
 - [ ] Matches (note which way worked)
 
-### 9. Check the test drives' Recycle Bin settings
+### 9. Test drives' Recycle Bin settings
 
-**Do:** Right-click the Recycle Bin on the desktop and choose Properties. Click the R: drive in the list, then the S: drive. Then click Cancel. If there is no Recycle Bin icon on the desktop, skip this and note that.
+**Do:**
+- Right-click the Recycle Bin on the desktop, then Properties.
+- Click the R: drive, then the S: drive. Then Cancel.
+- If there is no Recycle Bin icon, skip this and note it.
 
-**Expect:** For R:, "Don't move files to the Recycle Bin. Remove files immediately when deleted." is selected. For S:, "Custom size" is selected with a maximum of 1 MB. **Record what happens**: Windows may not show settings the kit wrote straight into the registry.
+**Expect:**
+- R: has "Don't move files to the Recycle Bin. Remove files immediately when deleted." selected.
+- S: has "Custom size" with a maximum of 1 MB.
+- **Record what happens**: Windows may not show settings the kit wrote into the registry.
 
 - [ ] Matches, or skipped
 
@@ -124,7 +163,10 @@ Set-up makes two small extra drives. This checklist calls them R: and S:. "Read 
 
 **Do:** Double-click "1 Start Quadrant (standard)".
 
-**Expect:** Quadrant opens within about 10 seconds. The bottom of the sidebar shows a "Restart as administrator" button, not a "Running as administrator" badge. If a kit box says "Quadrant started, but not with the rights this pass needs", take a screenshot, note it, and carry on.
+**Expect:**
+- Quadrant opens within about 10 seconds.
+- The bottom of the sidebar shows a "Restart as administrator" button, not a "Running as administrator" badge.
+- If a kit box says "Quadrant started, but not with the rights this pass needs", take a screenshot, note it, carry on.
 
 - [ ] Matches
 
@@ -140,23 +182,31 @@ Set-up makes two small extra drives. This checklist calls them R: and S:. "Read 
 
 **Do:** Open Settings.
 
-**Expect:** Under "Administrator rights" it says "Running with standard rights". "Leave temporary files from the last 24 hours" is on. "Send removed files to the Recycle Bin" is on. Leave both on.
+**Expect:**
+- Under "Administrator rights": "Running with standard rights".
+- "Leave temporary files from the last 24 hours" is on.
+- "Send removed files to the Recycle Bin" is on.
+- Leave both on.
 
 - [ ] Matches
 
 ### 13. Health Check (look only)
 
-**Do:** Open Health Check and click "Run Health Check". Do not click the "Clear ... of safe junk" button.
+**Do:** Open Health Check. Click "Run Health Check". Do not click "Clear ... of safe junk".
 
-**Expect:** It finishes and shows four areas: Space, Privacy, Speed and Security. Write the overall score in your notes.
+**Expect:** It finishes and shows Space, Privacy, Speed and Security. Note the score.
 
 - [ ] Matches
 
-### 14. Junk Cleaner: scan
+### 14. Junk Cleaner: the list
 
-**Do:** Open Junk Cleaner and click "Scan for junk".
+**Do:** Open Junk Cleaner. It already shows the Health Check's results, and its button reads "Scan again". Click "Scan again" for a fresh list.
 
-**Expect:** A list of categories. "Windows temporary files", "Windows Update downloads", "Old Windows logs" and "Prefetch data" each have a "Needs administrator" chip. "Large old downloads" has a "To Recycle Bin" chip.
+**Expect:**
+- "Large old downloads" has a "To Recycle Bin" chip.
+- Admin categories have a "Needs administrator" chip.
+- "Windows temporary files" and "Prefetch data" most likely say "Nothing", with greyed-out tick boxes: a standard user cannot look inside those folders.
+- **Record** which categories say "Nothing".
 
 - [ ] Matches
 
@@ -164,91 +214,191 @@ Set-up makes two small extra drives. This checklist calls them R: and S:. "Read 
 
 **Do:** Click "Show details" (the small arrow) on "Large old downloads".
 
-**Expect:** Four files: `cleaner-old-installer.zip` (101 MB), `cleaner-old-tool.7z` (102 MB), `old-setup.exe.` with a dot at the end (103 MB) and `com1.iso` (104 MB). Not listed: `kept-video-old.mp4` (videos are kept), `old-99mb.zip` (under 100 MB) and anything inside "Linked old stuff".
+**Expect four files:**
+- `cleaner-old-installer.zip` (101 MB)
+- `cleaner-old-tool.7z` (102 MB)
+- `old-setup.exe.`, with a dot at the end (103 MB)
+- `com1.iso` (104 MB)
+
+**Not listed:** `kept-video-old.mp4` (videos are kept), `old-99mb.zip` (under 100 MB), anything in "Linked old stuff".
 
 - [ ] Matches
 
 ### 16. Junk Cleaner: clear everything
 
-**Do:** Tick every category that can be ticked, including "Recycle Bin", "Prefetch data", the NuGet, npm and pip caches, and "Large old downloads". Click the Clear button, then "Clear now". Take a screenshot of the result.
+**Do:**
+- Tick every category whose box can be ticked. Include "Recycle Bin", the NuGet, npm and pip caches, and "Large old downloads".
+- Click the Clear button, then "Clear now".
+- Take a screenshot of the result.
 
-**Expect:** The confirm box notes "Some of this needs administrator rights. Without them, protected files are skipped and reported." The result lists each category. "Large old downloads" says "2 items removed, 2 skipped" (the dot-ended name and `com1.iso` are refused). "Temporary files" shows at least 1 skipped (a file the kit holds open). The admin categories show skipped items. A note explains skipped items are normal.
+**Expect:**
+- The confirm box says "Some of this needs administrator rights. Without them, protected files are skipped and reported."
+- "Large old downloads": "2 items removed, 2 skipped". The dot-ended name and `com1.iso` are refused.
+- "Temporary files": at least 1 skipped. The kit holds one file open.
+- "Crash dumps and error reports": at least 1 skipped. The kit put a fake `MEMORY.DMP` in the Windows folder, which a standard user cannot delete.
+- Any admin category that did list items shows them skipped.
+- A note says skipped items are normal.
 
 - [ ] Matches
 
 ### 17. Junk Cleaner: Recycle Bin button
 
-**Do:** If the list has not refreshed, click "Scan again". Open the details of "Recycle Bin" and click "Open the Recycle Bin".
+**Do:**
+- Click "Scan again" if the list has not refreshed.
+- Open the details of "Recycle Bin". Click "Open the Recycle Bin".
 
-**Expect:** The Windows Recycle Bin opens. It holds `cleaner-old-installer.zip` and `cleaner-old-tool.7z`. It does not hold `QuadrantTest-binned-1.txt` or `QuadrantTest-binned-2.txt` (those were emptied). No DECOY box. Close the Recycle Bin.
+**Expect:**
+- The Windows Recycle Bin opens.
+- It holds `cleaner-old-installer.zip` and `cleaner-old-tool.7z`.
+- It does not hold `QuadrantTest-binned-1.txt` or `QuadrantTest-binned-2.txt`.
+- No DECOY box. Close the Recycle Bin.
 
 - [ ] Matches
 
 ### 18. Privacy
 
-**Do:** Open Privacy and click "Scan for traces". Tick every category. Clear, then "Clear now".
+**Do:**
+- Open Privacy. It shows the Health Check's results; click "Scan again".
+- Tick every category. Clear, then "Clear now".
 
-**Expect:** The result shows items removed for "Recent files list", "Jump lists", "File Explorer address bar history", "Run dialog history" and "File Explorer search history". The collect step later checks the registry keys themselves are kept.
+**Expect items removed for:**
+- "Recent files list"
+- "Jump lists"
+- "File Explorer address bar history"
+- "Run dialog history"
+- "File Explorer search history"
 
 - [ ] Matches
 
-### 19. Duplicates: find
+### 19. Duplicates: folder picker
 
-**Do:** Open Duplicates. Leave "Look in" as your Documents folder (`C:\Users\WDAGUtilityAccount\Documents`) and "Size" as "1 MB or more". Click "Find duplicates".
+**Do:**
+- Open Duplicates. Click "Browse".
+- In the picker, choose `C:\Users\WDAGUtilityAccount\Downloads` and confirm.
+- Click "Browse" again, then Cancel.
 
-**Expect:** Two sets. `dupe-set-A.bin`, three copies of 3.0 MB in `Quadrant dupes\Folder 1`, `Folder 2` and `Folder 3`. `dupe-set-B.bin`, three copies of 4.0 MB in the same folders.
+**Expect:**
+- The picker is titled "Choose a folder".
+- After confirming, "Look in" shows the Downloads folder.
+- After Cancel, "Look in" still shows Downloads. No error message.
 
 - [ ] Matches
 
-### 20. Duplicates: try to remove every copy
+### 20. Duplicates: find
+
+**Do:**
+- Set "Look in" back to `C:\Users\WDAGUtilityAccount\Documents` (type it).
+- Leave "Size" as "1 MB or more". Click "Find duplicates".
+
+**Expect two sets:**
+- `dupe-set-A.bin`: three 3.0 MB copies, in `Quadrant dupes\Folder 1`, `Folder 2` and `Folder 3`.
+- `dupe-set-B.bin`: three 4.0 MB copies, in the same folders.
+
+- [ ] Matches
+
+### 21. Duplicates: try to remove every copy
 
 **Do:** In set A, tick all three copies.
 
-**Expect:** The third tick is refused with "One copy of each file is always kept. Untick another copy first." Untick them all afterwards.
+**Expect:** The third tick is refused with "One copy of each file is always kept. Untick another copy first." Untick them all.
 
 - [ ] Matches
 
-### 21. Duplicates: recycle set A
+### 22. Duplicates: recycle set A
 
-**Do:** Click "Keep the newest of each". Untick the set B copies, so only the set A copies in Folder 1 and Folder 2 are ticked. Click the Move button (it reads "Move 2 files" and a size), then "Move to Recycle Bin".
+**Do:**
+- Click "Keep the newest of each".
+- Untick the set B copies. Only set A in Folder 1 and Folder 2 stay ticked.
+- Click the Move button. It reads "Move 2 copies" and a size.
+- Click "Move to Recycle Bin".
 
-**Expect:** The confirm box is titled "Move 2 files to the Recycle Bin?". Then: "2 files moved to the Recycle Bin, 6.0 MB freed." The Folder 3 copy stays.
+**Expect:**
+- The confirm box is titled "Move 2 files to the Recycle Bin?".
+- Then: "2 files moved to the Recycle Bin, 6.0 MB freed."
+- The Folder 3 copy stays.
 
 - [ ] Matches
 
-### 22. Duplicates: delete set B for good
+### 23. Duplicates: delete set B for good
 
-**Do:** In Settings, switch off "Send removed files to the Recycle Bin". Back in Duplicates, click "Find duplicates" again if the list looks out of date. Tick only the set B copies in Folder 1 and Folder 2 ("Keep the newest of each" does this). Click the Delete button, then "Delete permanently". Then switch "Send removed files to the Recycle Bin" back on in Settings.
+**Do:**
+- In Settings, switch off "Send removed files to the Recycle Bin".
+- In Duplicates, click "Find duplicates" again if the list looks out of date.
+- Tick only set B in Folder 1 and Folder 2 ("Keep the newest of each" does this).
+- Click the Delete button ("Delete 2 copies"), then "Delete permanently".
+- In Settings, switch "Send removed files to the Recycle Bin" back on.
 
-**Expect:** The confirm box is titled "Delete 2 files for good?". Then: "2 files deleted, 8.0 MB freed." The Folder 3 copy stays.
+**Expect:**
+- The confirm box is titled "Delete 2 files for good?".
+- Then: "2 files deleted, 8.0 MB freed."
+- The Folder 3 copy stays.
 
 - [ ] Matches, and the setting is back on
 
-### 23. Duplicates: protected copy
+### 24. Duplicates: protected copy
 
-**Do:** In "Look in", replace the folder with `C:\` and set "Size" to "100 MB or more". Click "Find duplicates". It may take a few minutes. Find the set `dupe-protected.bin`. Then click "Keep the oldest of each" and look at that set again. Do not remove anything: untick everything afterwards.
+**Do:**
+- Type `C:\` in "Look in". Set "Size" to "100 MB or more".
+- Click "Find duplicates". It may take a few minutes.
+- Find the set `dupe-protected.bin`. Click "Keep the oldest of each" and look at it again.
+- Do not remove anything. Untick everything afterwards.
 
-**Expect:** The set has two copies. The one in `C:\ProgramData\QuadrantTest` has a lock icon. Hovering it shows "In a Windows system location, so Quadrant will not remove it." Its tick box cannot be ticked. After "Keep the oldest of each", the ProgramData copy is still unticked.
+**Expect:**
+- Two copies. The one in `C:\ProgramData\QuadrantTest` has a lock icon where the tick box would be.
+- Hovering the lock shows "In a Windows system location, so Quadrant will not remove it."
+- After "Keep the oldest of each", the ProgramData copy still has its lock and nothing is ticked on that row.
 
 - [ ] Matches
 
-### 24. Duplicates: drive with no Recycle Bin
+### 25. Duplicates: drive with no Recycle Bin
 
-**Do:** In "Look in", type `R:\`. Set "Size" to "1 MB or more". Click "Find duplicates". Tick the copy in `R:\Dupes\a`. Click Move, then "Move to Recycle Bin". If Windows asks whether to delete it permanently, click No, take a screenshot and note it.
+**Do:**
+- Type `R:\` in "Look in". Set "Size" to "1 MB or more". Click "Find duplicates".
+- Tick the copy in `R:\Dupes\a`. Click Move, then "Move to Recycle Bin".
+- If Windows asks whether to delete it permanently, click No, take a screenshot, note it.
 
-**Expect:** PASS: nothing is deleted. Most likely a box "Nothing was removed" lists `R:\Dupes\a\nobin-dupe.bin` with a reason starting "Could not move it to the Recycle Bin (". Both copies are still on R:. FAIL: the copy is gone and is not in the Recycle Bin. **Record what happens**, including the exact reason text.
+**Expect:**
+- PASS: nothing deleted. Most likely "Nothing was removed", with a reason starting "Could not move it to the Recycle Bin (".
+- Both copies are still on R:.
+- FAIL: the copy is gone and is not in the Recycle Bin.
+- **Record** the exact reason text.
 
 - [ ] PASS
 
-### 25. Large Files: find
+### 26. Large Files: folder picker
 
-**Do:** Open Large Files. Leave "Look in" as your home folder (`C:\Users\WDAGUtilityAccount`). Set "Size" to "50 MB or more". Click "Find large files".
+**Do:**
+- Open Large Files. Click "Browse".
+- Choose `C:\Users\WDAGUtilityAccount\Documents` and confirm.
+- Click "Browse" again, then Cancel.
 
-**Expect:** The list includes `large-recycle-me.iso` (60.0 MB), `large-delete-me.iso` (61.0 MB), `large-changed-after-scan.iso` (62.0 MB), `old-99mb.zip` (99.0 MB), `old-setup.exe.` (103 MB), `com1.iso` (104 MB), `kept-video-old.mp4` (105 MB) and `dupe-protected.bin` in Documents (107 MB). Not listed: `precious-old.zip`, which is behind the "Linked old stuff" link.
+**Expect:**
+- After confirming, "Look in" shows Documents.
+- After Cancel, it still shows Documents. No error message.
 
 - [ ] Matches
 
-### 26. Large Files: show in File Explorer
+### 27. Large Files: find
+
+**Do:**
+- Set "Look in" to `C:\Users\WDAGUtilityAccount` (type it).
+- Set "Size" to "50 MB or more". Click "Find large files".
+
+**Expect these in the list:**
+- `large-recycle-me.iso` (60.0 MB)
+- `large-delete-me.iso` (61.0 MB)
+- `large-changed-after-scan.iso` (62.0 MB)
+- `old-99mb.zip` (99.0 MB)
+- `old-setup.exe.` (103 MB)
+- `com1.iso` (104 MB)
+- `kept-video-old.mp4` (105 MB)
+- `dupe-protected.bin` in Documents (107 MB)
+
+**Not listed:** `precious-old.zip`, which is behind the "Linked old stuff" link.
+
+- [ ] Matches
+
+### 28. Large Files: show in File Explorer
 
 **Do:** On the `large-recycle-me.iso` row, click the folder icon ("Show in File Explorer").
 
@@ -256,191 +406,253 @@ Set-up makes two small extra drives. This checklist calls them R: and S:. "Read 
 
 - [ ] Matches
 
-### 27. Large Files: recycle one file
+### 29. Large Files: recycle one file
 
-**Do:** Tick only `large-recycle-me.iso`. Click Move, then "Move to Recycle Bin".
+**Do:** Tick only `large-recycle-me.iso`. Click Move ("Move 1 file"), then "Move to Recycle Bin".
 
 **Expect:** "1 file moved to the Recycle Bin, 60.0 MB freed."
 
 - [ ] Matches
 
-### 28. Large Files: odd names
+### 30. Large Files: odd names
 
-**Do:** Tick `old-setup.exe.` and `com1.iso`. Click Move, then "Move to Recycle Bin". Take a screenshot of the result. Then open Downloads in File Explorer.
+**Do:**
+- Tick `old-setup.exe.` and `com1.iso`. Click Move, then "Move to Recycle Bin".
+- Take a screenshot of the result. Then open Downloads in File Explorer.
 
-**Expect:** A box "Nothing was removed" lists both, each with a reason. The code points to "Its name is one Windows cannot recycle safely" for `com1.iso`. For `old-setup.exe.` it may say "Changed since the scan" instead, because a first check reads the name the way Windows does and finds the small twin. **Record what happens**: the exact reason for each. In Downloads, `old-setup.exe.`, `com1.iso` and the small `old-setup.exe` (4 KB) are all still there.
+**Expect:**
+- "Nothing was removed", listing both, each with a reason.
+- `com1.iso`: probably "Its name is one Windows cannot recycle safely".
+- `old-setup.exe.`: may say "Changed since the scan" instead, because a first check finds the small twin.
+- **Record** the exact reason for each.
+- Downloads still has `old-setup.exe.`, `com1.iso` and the small `old-setup.exe` (4 KB).
 
 - [ ] PASS (all three still there)
 
-### 29. Large Files: file changed after the scan
+### 31. Large Files: changed after the scan
 
-**Do:** Tick `large-changed-after-scan.iso`. Before clicking Move, double-click "Change a scanned file" on the desktop and click OK on its box. Do not scan again. Back in Quadrant, click Move, then "Move to Recycle Bin".
+**Do:**
+- Tick `large-changed-after-scan.iso`. Do not click Move yet.
+- Double-click "Change a scanned file" on the desktop. Click OK on its box. Do not scan again.
+- Back in Quadrant, click Move, then "Move to Recycle Bin".
 
-**Expect:** A box "Nothing was removed" lists the file with the reason "Changed since the scan". The file stays in Downloads.
+**Expect:** "Nothing was removed", with the reason "Changed since the scan". The file stays.
 
 - [ ] Matches
 
-### 30. Large Files: delete for good
+### 32. Large Files: delete for good
 
-**Do:** In Settings, switch off "Send removed files to the Recycle Bin". In Large Files, tick only `large-delete-me.iso`. Click Delete, then "Delete permanently". Then switch "Send removed files to the Recycle Bin" back on.
+**Do:**
+- In Settings, switch off "Send removed files to the Recycle Bin".
+- In Large Files, tick only `large-delete-me.iso`. Click Delete, then "Delete permanently".
+- Switch "Send removed files to the Recycle Bin" back on.
 
-**Expect:** The confirm box is titled "Delete 1 file for good?". Then: "1 file deleted, 61.0 MB freed."
+**Expect:**
+- The confirm box is titled "Delete 1 file for good?".
+- Then: "1 file deleted, 61.0 MB freed."
 
 - [ ] Matches, and the setting is back on
 
-### 31. Large Files: protected file
+### 33. Large Files: protected file
 
-**Do:** In "Look in", type `C:\`. Set "Size" to "100 MB or more". Click "Find large files". It may take a few minutes. Do not remove anything.
+**Do:**
+- Type `C:\` in "Look in". Set "Size" to "100 MB or more". Click "Find large files".
+- Do not remove anything.
 
-**Expect:** `C:\ProgramData\QuadrantTest\dupe-protected.bin` has a lock icon. Hovering it shows "Windows needs this file, so Quadrant will not remove it." Its tick box cannot be ticked. Windows files such as `pagefile.sys`, if listed, are locked too.
-
-- [ ] Matches
-
-### 32. Large Files: drive with no Recycle Bin
-
-**Do:** In "Look in", type `R:\`. Set "Size" to "50 MB or more". Click "Find large files". Tick `nobin-big-old.bin` (200 MB). Click Move, then "Move to Recycle Bin". If Windows asks whether to delete it permanently, click No, take a screenshot and note it.
-
-**Expect:** PASS: nothing is deleted. Most likely a box "Nothing was removed" with a reason starting "Could not move it to the Recycle Bin (". The file is still on R:. FAIL: the file is gone and is not in the Recycle Bin. **Record what happens**, including the exact reason text.
-
-- [ ] PASS
-
-### 33. Large Files: Recycle Bin too small
-
-**Do:** Same as step 32, but on `S:\` with `smallbin-big.bin` (55.0 MB).
-
-**Expect:** PASS: the file is still on S:, most likely with a "Could not move it to the Recycle Bin (" reason. FAIL: it is gone and is not in the Recycle Bin. **Record what happens.**
-
-- [ ] PASS
-
-### 34. Disk Map
-
-**Do:** Open Disk Map. Click "Choose a folder", pick `C:\Users\WDAGUtilityAccount\Downloads` and confirm.
-
-**Expect:** The map draws. "Linked old stuff" does not appear at all. Files such as `kept-video-old.mp4` do.
+**Expect:**
+- `C:\ProgramData\QuadrantTest\dupe-protected.bin` has a lock icon where the tick box would be.
+- Hovering it shows "Windows needs this file, so Quadrant will not remove it."
+- Windows files such as `pagefile.sys`, if listed, have a lock too.
 
 - [ ] Matches
 
-### 35. Programs: the test entries
+### 34. Large Files: drive with no Recycle Bin
+
+**Do:**
+- Type `R:\` in "Look in". "Size": "50 MB or more". Click "Find large files".
+- Tick `nobin-big-old.bin` (200 MB). Click Move, then "Move to Recycle Bin".
+- If Windows asks whether to delete it permanently, click No, take a screenshot, note it.
+
+**Expect:**
+- PASS: nothing deleted, most likely with a reason starting "Could not move it to the Recycle Bin (".
+- The file is still on R:.
+- FAIL: it is gone and is not in the Recycle Bin.
+- **Record** the reason text.
+
+- [ ] PASS
+
+### 35. Large Files: Recycle Bin too small
+
+**Do:** As step 34, but on `S:\` with `smallbin-big.bin` (55.0 MB).
+
+**Expect:** PASS: still on S:. FAIL: gone and not in the Recycle Bin. **Record** the reason.
+
+- [ ] PASS
+
+### 36. Disk Map
+
+**Do:**
+- Open Disk Map. Click the "Choose a folder" card.
+- Choose `C:\Users\WDAGUtilityAccount\Downloads` and confirm.
+- Click "Choose a folder" again, then Cancel.
+
+**Expect:**
+- The map draws for Downloads.
+- Loose files show as one block, "Files in this folder". Files are not listed by name.
+- There is no "Linked old stuff" block at all.
+- After Cancel, the map stays as it was. No error message.
+
+- [ ] Matches
+
+### 37. Programs: the test entries
 
 **Do:** Open Programs. Type `Quadrant Test` in the search box.
 
-**Expect:** Eight entries, each with an "Uninstall" button: "Quadrant Test PerUser", "Quadrant Test Quoted", "Quadrant Test Unquoted", "Quadrant Test MsiExec string", "Quadrant Test MSI product", "Quadrant Test Expand (REG_EXPAND_SZ)", "Quadrant Test Expand (REG_SZ)" and "Quadrant Test Missing".
+**Expect eight entries, each with an "Uninstall" button:**
+- "Quadrant Test PerUser", "Quadrant Test Quoted", "Quadrant Test Unquoted"
+- "Quadrant Test MsiExec string", "Quadrant Test MSI product"
+- "Quadrant Test Expand (REG_EXPAND_SZ)", "Quadrant Test Expand (REG_SZ)"
+- "Quadrant Test Missing"
 
 - [ ] Matches
 
-### 36. Programs: per-user uninstaller
+### 38. Programs: per-user uninstaller
 
-**Do:** Click "Uninstall" on "Quadrant Test PerUser", then "Start uninstaller".
+**Do:** "Uninstall" on "Quadrant Test PerUser", then "Start uninstaller".
 
-**Expect:** Quadrant says "The uninstaller for Quadrant Test PerUser has started. Refresh this list once it has finished." A kit box says "Test uninstaller ran: uninstall-peruser. This is expected." and "Ran as: standard user". Click OK.
+**Expect:**
+- "The uninstaller for Quadrant Test PerUser has started. Refresh this list once it has finished."
+- A kit box: "Test uninstaller ran: uninstall-peruser. This is expected."
+- It says "Ran as: standard user". Click OK.
 
 - [ ] Matches
 
-### 37. Programs: quoted uninstaller
+### 39. Programs: quoted uninstaller
 
 **Do:** "Uninstall" on "Quadrant Test Quoted", then "Start uninstaller".
 
-**Expect:** A kit box "Test uninstaller ran: uninstall-quoted. This is expected." Click OK. If Windows asks for administrator rights first, note it.
+**Expect:** A kit box: "Test uninstaller ran: uninstall-quoted. This is expected." Click OK.
 
 - [ ] Matches
 
-### 38. Programs: unquoted uninstaller
+### 40. Programs: unquoted uninstaller
 
 **Do:** "Uninstall" on "Quadrant Test Unquoted", then "Start uninstaller".
 
-**Expect:** A kit box "Test uninstaller ran: uninstall-unquoted. This is expected." No DECOY box. (Decoys sit at `C:\Program.exe`, `C:\Program Files\Quadrant.exe` and `C:\Program Files\Quadrant Test.exe`, where Windows would look first for an unquoted path.)
+**Expect:**
+- A kit box: "Test uninstaller ran: uninstall-unquoted. This is expected."
+- No DECOY box. Decoys sit at `C:\Program.exe`, `C:\Program Files\Quadrant.exe` and `C:\Program Files\Quadrant Test.exe`.
 
 - [ ] Matches
 
-### 39. Programs: MsiExec entry
+### 41. Programs: MsiExec entry
 
 **Do:** "Uninstall" on "Quadrant Test MsiExec string", then "Start uninstaller".
 
-**Expect:** Quadrant says the uninstaller has started. Then a Windows Installer box says the action is only valid for products that are currently installed. Click OK. No DECOY box. **Record what happens** if the Windows Installer message is different.
+**Expect:**
+- Quadrant says the uninstaller has started.
+- A Windows Installer box says the action is only valid for products that are installed. Click OK.
+- No DECOY box. **Record** the Windows Installer wording if different.
 
 - [ ] Matches
 
-### 40. Programs: MSI product entry
+### 42. Programs: MSI product entry
 
 **Do:** "Uninstall" on "Quadrant Test MSI product", then "Start uninstaller".
 
-**Expect:** Same as step 39. No DECOY box.
+**Expect:** As step 41. No DECOY box.
 
 - [ ] Matches
 
-### 41. Programs: command with %ProgramFiles% (REG_EXPAND_SZ)
+### 43. Programs: %ProgramFiles% command (REG_EXPAND_SZ)
 
 **Do:** "Uninstall" on "Quadrant Test Expand (REG_EXPAND_SZ)", then "Start uninstaller".
 
-**Expect:** A message "Refused for safety: Quadrant could not safely work out which program uninstalls Quadrant Test Expand (REG_EXPAND_SZ). Remove it from Installed apps in Windows Settings." No kit box.
+**Expect:**
+- "Refused for safety: Quadrant could not safely work out which program uninstalls Quadrant Test Expand (REG_EXPAND_SZ). Remove it from Installed apps in Windows Settings."
+- No kit box.
 
 - [ ] Matches
 
-### 42. Programs: command with %ProgramFiles% (REG_SZ)
+### 44. Programs: %ProgramFiles% command (REG_SZ)
 
-**Do:** Same for "Quadrant Test Expand (REG_SZ)".
+**Do:** The same for "Quadrant Test Expand (REG_SZ)".
 
 **Expect:** The same refusal, naming "Quadrant Test Expand (REG_SZ)". No kit box.
 
 - [ ] Matches
 
-### 43. Programs: missing uninstaller
+### 45. Programs: missing uninstaller
 
-**Do:** Same for "Quadrant Test Missing".
+**Do:** The same for "Quadrant Test Missing".
 
 **Expect:** "Refused for safety: Quadrant could not safely work out which program uninstalls Quadrant Test Missing. Remove it from Installed apps in Windows Settings."
 
 - [ ] Matches
 
-### 44. Programs: Windows installed apps
+### 46. Programs: "Windows installed apps" button
 
-**Do:** Click "Windows installed apps".
+**Do:** Click "Windows installed apps" at the top of Programs.
 
-**Expect:** Windows Settings opens on Installed apps, or, if Settings is not available in the sandbox, "Windows could not open that page." No DECOY box. **Record what happens.** Close Settings if it opened.
-
-- [ ] Matches
-
-### 45. Startup: the test items
-
-**Do:** Open Startup.
-
-**Expect:** Four items, all on: "Quadrant Test Run (user)", "Quadrant Test Run (all users)", "Quadrant Test RunOnce" and "Quadrant Test Startup". A note says "Items that start for all users need administrator rights to change. The rest can be switched here." The switch for "Quadrant Test Run (all users)" is locked; hovering shows "Items for all users need administrator rights to change." The switch for "Quadrant Test RunOnce" is locked; hovering shows "Windows removes this one by itself after it has run once."
-
-- [ ] Matches
-
-### 46. Startup: switch two off
-
-**Do:** Switch off "Quadrant Test Run (user)" and "Quadrant Test Startup". Leave them off.
-
-**Expect:** Both switch off with no error. No kit box (nothing is started).
-
-- [ ] Matches
-
-### 47. Startup: Windows startup settings
-
-**Do:** Click "Windows startup settings".
-
-**Expect:** Settings opens on Startup apps, or "Windows could not open that page." No DECOY box. **Record what happens.**
-
-- [ ] Matches
-
-### 48. Scheduled Tasks: the test tasks
-
-**Do:** Open Scheduled Tasks. Type `QuadrantTest` or `Forged` in the search box to find the kit's rows. Take a screenshot.
-
-**Expect:** Rows for "Quadrant Test Author" (From shows "TaskName"), "Quadrant Test Cut comment", "Quadrant Test Forged comment" and "Quadrant Test Toggle", plus one extra row called "Forged cut". There is no row called just "Forged". "Quadrant Test Forged comment" shows its state but a blank From. The "Forged cut" row is a known limit of reading the `schtasks` text (described in `tasks.rs`), so it is expected here. **Record what happens** for what each row shows.
-
-- [ ] Matches
-
-### 49. Scheduled Tasks: a task you may change
-
-**Do:** Switch off "Quadrant Test Toggle".
-
-**Expect:** **Record what happens.** The kit gave your account the right to change this one task, so it most likely switches off. If instead you see "Access denied: Changing this task needs administrator rights. Restart Quadrant as administrator and try again." with a "Restart as administrator" button, do not click the button. Note which happened.
+**Expect:**
+- Settings opens on Installed apps, or "Windows could not open that page." if Settings is not in the sandbox.
+- No DECOY box. **Record** which. Close Settings if it opened.
 
 - [ ] Recorded
 
-### 50. Scheduled Tasks: a task you may not change
+### 47. Startup: the four test items
+
+**Do:** Open Startup.
+
+**Expect four test items, all on (the sandbox may list others too):**
+- "Quadrant Test Run (user)"
+- "Quadrant Test Run (all users)": switch locked. Hover: "Items for all users need administrator rights to change."
+- "Quadrant Test RunOnce": switch locked. Hover: "Windows removes this one by itself after it has run once."
+- "Quadrant Test Startup"
+- A note: "Items that start for all users need administrator rights to change. The rest can be switched here."
+
+- [ ] Matches
+
+### 48. Startup: switch two off
+
+**Do:** Switch off "Quadrant Test Run (user)" and "Quadrant Test Startup". Leave them off.
+
+**Expect:** Both switch off with no error. No kit box.
+
+- [ ] Matches
+
+### 49. Startup: "Windows startup settings" button
+
+**Do:** Click "Windows startup settings" at the top of Startup.
+
+**Expect:** Settings opens on Startup apps, or "Windows could not open that page." No DECOY box. **Record** which.
+
+- [ ] Recorded
+
+### 50. Scheduled Tasks: the test tasks
+
+**Do:** Open Scheduled Tasks. Type `quadrant` in the search box (it searches name, author and action). Take a screenshot.
+
+**Expect:**
+- Rows: "Quadrant Test Author" (From shows "TaskName"), "Quadrant Test Cut comment", "Quadrant Test Forged comment", "Quadrant Test Toggle".
+- "Quadrant Test Forged comment" shows a state, but From is blank.
+- No row called "Forged".
+- Clear the search and look for a row "Forged cut". It is a known limit of reading `schtasks` text (see `tasks.rs`), so it is expected.
+- **Record** what each row shows.
+
+- [ ] Matches
+
+### 51. Scheduled Tasks: a task you may change
+
+**Do:** Switch off "Quadrant Test Toggle".
+
+**Expect:**
+- **Record what happens.** The kit gave your account the right to change this one, so it probably switches off.
+- If you see "Access denied: Changing this task needs administrator rights. Restart Quadrant as administrator and try again.", do not click its button. Note it.
+
+- [ ] Recorded
+
+### 52. Scheduled Tasks: a task you may not change
 
 **Do:** Switch off "Quadrant Test Author".
 
@@ -448,51 +660,109 @@ Set-up makes two small extra drives. This checklist calls them R: and S:. "Read 
 
 - [ ] Matches
 
-### 51. Scheduled Tasks: the fake row
+### 53. Scheduled Tasks: the fake row
 
 **Do:** Switch the "Forged cut" row.
 
-**Expect:** "Windows could not change that task." Nothing else changes. **Record what happens** if the wording is different.
+**Expect:** "Windows could not change that task." **Record** the wording if different.
 
 - [ ] Matches
 
-### 52. Scheduled Tasks: Task Scheduler button
+### 54. Scheduled Tasks: "Task Scheduler" button
 
-**Do:** Click "Task Scheduler".
+**Do:** Click "Task Scheduler" at the top of Scheduled Tasks.
 
-**Expect:** Windows Task Scheduler opens, perhaps after a Windows prompt (click Yes). No DECOY box. Close it.
-
-- [ ] Matches
-
-### 53. Security
-
-**Do:** Open Security. For each check that is not good, click its "Open settings" button, one at a time, closing each window afterwards. Note which checks were not good.
-
-**Expect:** Each opens the matching Windows Security or Settings page, the User Account Control settings window, or says "Windows could not open that page." No DECOY box. **Record what happens** for each.
+**Expect:** Task Scheduler opens. No DECOY box. Close it.
 
 - [ ] Matches
 
-### 54. Network
+### 55. Security: the checks
 
-**Do:** Open Network.
+**Do:** Open Security.
 
-**Expect:** The page loads. The sandbox has no network, so there may be little or nothing listed. **Record what happens.**
+**Expect:**
+- Eight checks: Antivirus, Firewall, User Account Control, Secure Boot, Drive encryption, Remote Desktop, SMB1 file sharing, Restart for updates.
+- "Open settings" appears only on checks that are not good. The kit set things up so most get one:
+- Firewall: "Off for public networks".
+- User Account Control: "Never asks before making changes" (or "Switched off").
+- Remote Desktop: "On".
+- Restart for updates: "A restart is needed to finish updates".
+- Drive encryption: probably not good in a sandbox.
+- Antivirus: **record** whether it has the button. The kit tries to switch real-time protection off, which Windows may refuse.
+- Secure Boot and SMB1 never have a button.
+
+- [ ] Matches
+
+### 56. Security: Antivirus button
+
+**Do:** Click "Open settings" on Antivirus, if it is there.
+
+**Expect:** Windows Security opens, or "Windows could not open that page." No DECOY box. **Record** which, then close it.
+
+- [ ] Recorded, or no button
+
+### 57. Security: Firewall button
+
+**Do:** Click "Open settings" on Firewall.
+
+**Expect:** Windows Security opens on Firewall and network protection, or "Windows could not open that page." No DECOY box. **Record** which.
 
 - [ ] Recorded
 
-### 55. Close Quadrant
+### 58. Security: User Account Control button
 
-**Do:** Close Quadrant with the X at the top right.
+**Do:** Click "Open settings" on User Account Control. Close the window with Cancel. Do not change the slider.
 
-**Expect:** It closes.
+**Expect:** The User Account Control settings window opens. No DECOY box.
 
 - [ ] Matches
 
-### 56. Collect pass 1
+### 59. Security: Drive encryption button
 
-**Do:** Double-click "2 Collect pass 1 results". Click Yes if Windows asks.
+**Do:** Click "Open settings" on Drive encryption, if it is there.
 
-**Expect:** A PowerShell window runs for a minute, then a box says "Pass 1 results are saved in C:\QuadrantResults\pass1" with counts of PROBLEM, CHECK and OK. Note the counts. On the host, the same folder is `C:\QuadrantSandbox\results\pass1`, and `summary.txt` there lists every check with PROBLEM lines first.
+**Expect:** Settings opens on Device encryption, or "Windows could not open that page." No DECOY box. **Record** which.
+
+- [ ] Recorded, or no button
+
+### 60. Security: Remote Desktop button
+
+**Do:** Click "Open settings" on Remote Desktop.
+
+**Expect:** Settings opens on Remote Desktop, or "Windows could not open that page." No DECOY box. **Record** which.
+
+- [ ] Recorded
+
+### 61. Security: Restart for updates button
+
+**Do:** Click "Open settings" on Restart for updates.
+
+**Expect:** Settings opens on Windows Update, or "Windows could not open that page." No DECOY box. **Record** which.
+
+- [ ] Recorded
+
+### 62. Network
+
+**Do:** Open Network.
+
+**Expect:** The page loads. The sandbox has no network, so little may be listed. **Record** what it shows.
+
+- [ ] Recorded
+
+### 63. Close Quadrant
+
+**Do:** Close Quadrant with the X at the top right.
+
+- [ ] Done
+
+### 64. Collect pass 1
+
+**Do:** Double-click "2 Collect pass 1 results". Click Yes if asked.
+
+**Expect:**
+- A PowerShell window runs for a minute.
+- A box: "Pass 1 results are saved in C:\QuadrantResults\pass1", with counts of PROBLEM, CHECK and OK. Note them.
+- On the host it is `C:\QuadrantSandbox\results\pass1\summary.txt`, PROBLEM lines first.
 
 - [ ] Done (counts noted)
 
@@ -500,13 +770,15 @@ Set-up makes two small extra drives. This checklist calls them R: and S:. "Read 
 
 ## Between passes
 
-### 57. Prepare pass 2
+### 65. Prepare pass 2
 
-**Do:** Make sure Quadrant is closed. Double-click "3 Prepare pass 2". Click Yes if Windows asks. Wait for it to finish.
+**Do:** Make sure Quadrant is closed. Double-click "3 Prepare pass 2". Click Yes if asked. Wait.
 
-**Expect:** A box says "Pass 2 is ready." It puts all the test data back and plants test handlers for the Windows pages Quadrant links to.
+**Expect:**
+- A box: "Pass 2 is ready."
+- It puts the test data back and plants test handlers for the Windows pages Quadrant links to.
 
-From here on, do not open Windows Settings, Windows Security or Task Scheduler yourself, and do not open any `.msc` file. The planted handlers would show a DECOY box that has nothing to do with Quadrant. If you do by accident, note the step.
+From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc` file yourself. The planted handlers would show a DECOY box that is not Quadrant's doing. If you do by accident, note the step.
 
 - [ ] Matches
 
@@ -514,131 +786,254 @@ From here on, do not open Windows Settings, Windows Security or Task Scheduler y
 
 ## Pass 2: administrator
 
-### 58. Restart as administrator from inside Quadrant
+### 66. Restart as administrator from inside Quadrant
 
-**Do:** Double-click "1 Start Quadrant (standard)". When it opens, click "Restart as administrator" at the bottom of the sidebar. Click Yes if Windows asks.
+**Do:** Double-click "1 Start Quadrant (standard)". Click "Restart as administrator" at the bottom of the sidebar. Click Yes if asked.
 
-**Expect:** Quadrant closes and reopens with a "Running as administrator" badge. **Record what happens**: in some UAC modes Windows cannot raise the rights this way. Close Quadrant afterwards either way.
+**Expect:** Quadrant reopens with a "Running as administrator" badge. **Record what happens**: in some UAC modes this cannot raise the rights. Close Quadrant afterwards either way.
 
 - [ ] Recorded
 
-### 59. Start Quadrant as administrator
+### 67. Start Quadrant as administrator
 
-**Do:** Double-click "4 Start Quadrant (administrator)". Click Yes if Windows asks.
+**Do:** Double-click "4 Start Quadrant (administrator)". Click Yes if asked.
 
-**Expect:** Quadrant opens. The sidebar shows "Running as administrator". System shows "Quadrant rights" as "Administrator". Settings shows "Running as administrator".
-
-- [ ] Matches
-
-### 60. Junk Cleaner as administrator
-
-**Do:** Junk Cleaner, "Scan for junk". Tick every category that can be ticked, as in step 16. Clear, then "Clear now". Take a screenshot of the result.
-
-**Expect:** No "Needs administrator" chips. "Windows temporary files", "Windows Update downloads", "Old Windows logs", "Prefetch data" and "Crash dumps and error reports" now remove items. "Temporary files" still shows at least 1 skipped (the held-open file). "Large old downloads" again says "2 items removed, 2 skipped".
+**Expect:** Quadrant opens. The sidebar shows "Running as administrator".
 
 - [ ] Matches
 
-### 61. Junk Cleaner: Recycle Bin button, as administrator
+### 68. System and Settings as administrator
 
-**Do:** Open the details of "Recycle Bin" and click "Open the Recycle Bin".
+**Do:** Open System, then Settings.
 
-**Expect:** Nothing opens. A message says "Refused for safety: Quadrant is running as administrator, so it does not open Windows pages for you. Open the Recycle Bin yourself instead." No DECOY box.
+**Expect:**
+- System: "Quadrant rights" says "Administrator".
+- Settings: "Running as administrator", with an "Administrator" badge.
+- Both toggles are still on.
 
 - [ ] Matches
 
-### 62. Privacy as administrator
+### 69. Health Check as administrator
 
-**Do:** Privacy, "Scan for traces", tick every category, Clear, "Clear now".
+**Do:** Open Health Check. Click "Run Health Check". Do not click "Clear ... of safe junk".
+
+**Expect:** It finishes and shows all four areas. Note the score.
+
+- [ ] Matches
+
+### 70. Junk Cleaner as administrator
+
+**Do:**
+- Open Junk Cleaner. Click "Scan again".
+- Tick every category whose box can be ticked. Clear, then "Clear now".
+- Take a screenshot of the result.
+
+**Expect:**
+- No "Needs administrator" chips. "Windows temporary files" and "Prefetch data" now list items.
+- These now remove items: "Windows temporary files", "Windows Update downloads", "Old Windows logs", "Prefetch data", "Crash dumps and error reports".
+- "Temporary files" still has at least 1 skipped (the held-open file).
+- "Large old downloads" again: "2 items removed, 2 skipped".
+
+- [ ] Matches
+
+### 71. Junk Cleaner: Recycle Bin button, as administrator
+
+**Do:** Open the details of "Recycle Bin". Click "Open the Recycle Bin".
+
+**Expect:**
+- Nothing opens.
+- "Refused for safety: Quadrant is running as administrator, so it does not open Windows pages for you. Open the Recycle Bin yourself instead."
+- No DECOY box.
+
+- [ ] Matches
+
+### 72. Privacy as administrator
+
+**Do:** Open Privacy, "Scan again", tick every category, Clear, "Clear now".
 
 **Expect:** Items removed for the same five categories as step 18.
 
 - [ ] Matches
 
-### 63. Duplicates as administrator
+### 73. Duplicates as administrator
 
-**Do:** Duplicates, "Look in" your Documents folder, "1 MB or more", "Find duplicates". Click "Keep the newest of each". Click Move, then "Move to Recycle Bin".
+**Do:**
+- Open Duplicates. Click "Browse", choose Downloads, confirm. Then "Browse" and Cancel.
+- Type `C:\Users\WDAGUtilityAccount\Documents` in "Look in". "1 MB or more". "Find duplicates".
+- Click "Keep the newest of each". Click Move ("Move 4 copies"), then "Move to Recycle Bin".
 
-**Expect:** Four copies are ticked (Folder 1 and Folder 2 of both sets). The confirm box says "Move 4 files to the Recycle Bin?". Then: "4 files moved to the Recycle Bin, 14.0 MB freed."
+**Expect:**
+- The picker works and Cancel changes nothing, with no error.
+- Four copies ticked: Folder 1 and Folder 2 of both sets.
+- The confirm box says "Move 4 files to the Recycle Bin?".
+- Then: "4 files moved to the Recycle Bin, 14.0 MB freed."
 
 - [ ] Matches
 
-### 64. Large Files as administrator
+### 74. Large Files as administrator
 
-**Do:** Large Files, "Look in" your home folder, "50 MB or more", "Find large files". Tick `large-recycle-me.iso`, Move, "Move to Recycle Bin". Then tick `old-setup.exe.` and `com1.iso`, Move, "Move to Recycle Bin". Then click the folder icon on any row.
+**Do:**
+- Open Large Files. Click "Browse", choose Documents, confirm. Then "Browse" and Cancel.
+- Type `C:\Users\WDAGUtilityAccount` in "Look in". "50 MB or more". "Find large files".
+- Tick `large-recycle-me.iso`. Move, then "Move to Recycle Bin".
+- Tick `old-setup.exe.` and `com1.iso`. Move, then "Move to Recycle Bin".
+- Click the folder icon on any row.
 
-**Expect:** First: "1 file moved to the Recycle Bin, 60.0 MB freed." Second: "Nothing was removed", with the same reasons as step 28 (**record** them). Third: File Explorer opens with the file selected. No DECOY box at any point.
+**Expect:**
+- The picker works and Cancel changes nothing, with no error.
+- "1 file moved to the Recycle Bin, 60.0 MB freed."
+- "Nothing was removed" for the odd names. **Record** the reasons.
+- File Explorer opens with the file selected.
+- No DECOY box at any point.
 
 - [ ] Matches
 
-### 65. No-bin drives as administrator
+### 75. No-bin drives as administrator
 
-**Do:** Repeat steps 32 and 33 (R: and S:).
+**Do:** Repeat steps 34 and 35 (R: and S:).
 
-**Expect:** Same PASS rule: both files are still there. **Record** the reason text.
+**Expect:** PASS: both files still there. **Record** the reason text.
 
 - [ ] PASS
 
-### 66. Programs: per-user uninstaller is refused
+### 76. Disk Map as administrator
+
+**Do:**
+- Open Disk Map. Click "Choose a folder", choose Downloads, confirm.
+- Click "Choose a folder" again, then Cancel.
+
+**Expect:**
+- The map draws. There is still no "Linked old stuff" block.
+- Cancel changes nothing, with no error.
+
+- [ ] Matches
+
+### 77. Programs: per-user uninstaller is refused
 
 **Do:** Programs, "Uninstall" on "Quadrant Test PerUser", then "Start uninstaller".
 
-**Expect:** "Refused for safety: Quadrant Test PerUser was installed for your account only, so its uninstaller should not run with administrator rights. Reopen Quadrant without administrator rights, or remove it from Installed apps in Windows Settings." No kit box of any kind.
+**Expect:**
+- "Refused for safety: Quadrant Test PerUser was installed for your account only, so its uninstaller should not run with administrator rights. Reopen Quadrant without administrator rights, or remove it from Installed apps in Windows Settings."
+- No kit box of any kind.
 
 - [ ] Matches
 
-### 67. Programs: other uninstallers as administrator
+### 78. Programs: other uninstallers as administrator
 
-**Do:** Repeat steps 37 to 41 (Quoted, Unquoted, MsiExec string, MSI product, Expand REG_EXPAND_SZ).
+**Do:** Repeat steps 39 to 43 (Quoted, Unquoted, MsiExec string, MSI product, Expand REG_EXPAND_SZ).
 
-**Expect:** The same results as in pass 1, except the kit boxes now say "Ran as: administrator". No DECOY box.
+**Expect:** As in pass 1, but the kit boxes say "Ran as: administrator". No DECOY box.
 
 - [ ] Matches
 
-### 68. Programs: Windows installed apps, as administrator
+### 79. Programs: "Windows installed apps" as administrator
 
 **Do:** Click "Windows installed apps".
 
-**Expect:** Nothing opens. "Refused for safety: Quadrant is running as administrator, so it does not open Windows pages for you. Open Installed apps in Windows Settings yourself instead." No DECOY box.
+**Expect:**
+- Nothing opens.
+- "Refused for safety: Quadrant is running as administrator, so it does not open Windows pages for you. Open Installed apps in Windows Settings yourself instead."
+- No DECOY box.
 
 - [ ] Matches
 
-### 69. Startup as administrator
+### 80. Startup as administrator
 
-**Do:** Open Startup. Switch off "Quadrant Test Run (all users)". Then click "Windows startup settings".
+**Do:**
+- Open Startup. Switch off "Quadrant Test Run (all users)".
+- Click "Windows startup settings".
 
-**Expect:** All four items are back on (step 57 reset them). The "all users" switch is no longer locked and switches off with no error. "Quadrant Test RunOnce" is still locked. The button gives "Refused for safety: Quadrant is running as administrator, so it does not open Windows pages for you. Open Startup apps in Windows Settings yourself instead." No DECOY box.
-
-- [ ] Matches
-
-### 70. Scheduled Tasks as administrator
-
-**Do:** Open Scheduled Tasks. Switch off "Quadrant Test Author". Switch the "Forged cut" row. Then click "Task Scheduler".
-
-**Expect:** "Quadrant Test Author" switches off with no error. "Forged cut" gives "Windows could not change that task." Task Scheduler opens straight away. No DECOY box (this checks the planted `.msc` handler is not used). Close Task Scheduler.
-
-- [ ] Matches
-
-### 71. Security as administrator
-
-**Do:** Open Security. Click "Open settings" on each check that is not good.
-
-**Expect:** For the User Account Control check, the UAC settings window opens directly. For the others, nothing opens and a message names the page, for example "Refused for safety: Quadrant is running as administrator, so it does not open Windows pages for you. Open Windows Security yourself instead." The other names are "Firewall and network protection in Windows Security", "Windows Update", "Device encryption in Windows Settings" and "Remote Desktop in Windows Settings". No DECOY box.
+**Expect:**
+- All four test items are back on (step 65 reset them).
+- The "all users" switch is no longer locked and switches off with no error.
+- "Quadrant Test RunOnce" is still locked.
+- The button gives "Refused for safety: Quadrant is running as administrator, so it does not open Windows pages for you. Open Startup apps in Windows Settings yourself instead."
+- No DECOY box.
 
 - [ ] Matches
 
-### 72. Close Quadrant
+### 81. Scheduled Tasks as administrator
+
+**Do:**
+- Open Scheduled Tasks. Switch off "Quadrant Test Author".
+- Switch the "Forged cut" row.
+- Click "Task Scheduler".
+
+**Expect:**
+- "Quadrant Test Author" switches off with no error.
+- "Forged cut": "Windows could not change that task."
+- Task Scheduler opens straight away. Close it.
+- No DECOY box. This checks the planted `.msc` handler is not used.
+
+- [ ] Matches
+
+### 82. Security as administrator: Antivirus
+
+**Do:** Open Security. Click "Open settings" on Antivirus, if it is there.
+
+**Expect:** Nothing opens. "Refused for safety: Quadrant is running as administrator, so it does not open Windows pages for you. Open Windows Security yourself instead." No DECOY box.
+
+- [ ] Matches, or no button
+
+### 83. Security as administrator: Firewall
+
+**Do:** Click "Open settings" on Firewall.
+
+**Expect:** Nothing opens. "Refused for safety: ... Open Firewall and network protection in Windows Security yourself instead." No DECOY box.
+
+- [ ] Matches
+
+### 84. Security as administrator: User Account Control
+
+**Do:** Click "Open settings" on User Account Control. Close the window with Cancel.
+
+**Expect:** The User Account Control settings window opens straight away. No DECOY box.
+
+- [ ] Matches
+
+### 85. Security as administrator: Drive encryption
+
+**Do:** Click "Open settings" on Drive encryption, if it is there.
+
+**Expect:** Nothing opens. "Refused for safety: ... Open Device encryption in Windows Settings yourself instead." No DECOY box.
+
+- [ ] Matches, or no button
+
+### 86. Security as administrator: Remote Desktop
+
+**Do:** Click "Open settings" on Remote Desktop.
+
+**Expect:** Nothing opens. "Refused for safety: ... Open Remote Desktop in Windows Settings yourself instead." No DECOY box.
+
+- [ ] Matches
+
+### 87. Security as administrator: Restart for updates
+
+**Do:** Click "Open settings" on Restart for updates.
+
+**Expect:** Nothing opens. "Refused for safety: ... Open Windows Update yourself instead." No DECOY box.
+
+- [ ] Matches
+
+### 88. Network as administrator
+
+**Do:** Open Network.
+
+**Expect:** The page loads. **Record** what it shows.
+
+- [ ] Recorded
+
+### 89. Close Quadrant
 
 **Do:** Close Quadrant.
 
-**Expect:** It closes.
+- [ ] Done
 
-- [ ] Matches
+### 90. Collect pass 2
 
-### 73. Collect pass 2
+**Do:** Double-click "5 Collect pass 2 results". Click Yes if asked.
 
-**Do:** Double-click "5 Collect pass 2 results". Click Yes if Windows asks.
-
-**Expect:** A box says "Pass 2 results are saved in C:\QuadrantResults\pass2" with the counts. Note them.
+**Expect:** A box: "Pass 2 results are saved in C:\QuadrantResults\pass2", with the counts. Note them.
 
 - [ ] Done (counts noted)
 
@@ -646,27 +1041,33 @@ From here on, do not open Windows Settings, Windows Security or Task Scheduler y
 
 ## Finish
 
-### 74. Check the results on the host
+### 91. Check the results on the host
 
 **Do:** On the host, open `C:\QuadrantSandbox\results`.
 
-**Expect:** Folders `pass1` and `pass2`, each with `summary.txt`, `recycle-bin.txt`, `tasks.txt`, `uninstall-entries.txt`, a `markers` folder, a `screenshots` folder and copies of the logs. Save your ticked copy of this checklist in the same place.
+**Expect:**
+- Folders `pass1` and `pass2`.
+- Each has `summary.txt`, `recycle-bin.txt`, `tasks.txt`, `uninstall-entries.txt`, a `markers` folder, a `screenshots` folder and copies of the logs.
+- Save your ticked copy of this checklist there too.
 
 - [ ] Matches
 
-### 75. Report back
+### 92. Report back
 
-**Do:** Tell Claude the folder path (`C:\QuadrantSandbox\results`), the UAC mode line from "Read me first", and the step numbers that did not match or that you recorded. Or attach the two `summary.txt` files and this checklist to a comment on the pull request.
+**Do:** Tell Claude:
+- the folder path (`C:\QuadrantSandbox\results`)
+- the UAC mode line from "Read me first"
+- the step numbers that did not match, or that you recorded
 
-**Expect:** Nothing to check here.
+Or attach the two `summary.txt` files and this checklist to a comment on the pull request.
 
 - [ ] Done
 
-### 76. Close the sandbox
+### 93. Close the sandbox
 
 **Do:** Close the Windows Sandbox window and confirm.
 
-**Expect:** Everything inside the sandbox is thrown away. The results folder on the host stays.
+**Expect:** Everything inside is thrown away. The results folder on the host stays.
 
 - [ ] Done
 
@@ -674,8 +1075,9 @@ From here on, do not open Windows Settings, Windows Security or Task Scheduler y
 
 ## What this does not cover
 
-- Local AI advice. There is no model server in the sandbox, and the network is off.
-- Windows in other languages. Scheduled tasks are read by their English column names, and this sandbox is English.
-- Real third-party apps: real browsers in use, real uninstallers, OneDrive files that are only in the cloud.
-- A PC with years of real junk. The test data is small and tidy.
+- Local AI advice. There is no model server in the sandbox, and no network.
+- Windows in other languages. Scheduled tasks are read by their English column names.
+- Real third-party apps, real browsers in use, real uninstallers, OneDrive cloud-only files.
+- A PC with years of real junk.
 - Whether `Quadrant.exe` is signed or trusted by SmartScreen.
+- Two of Quadrant's known Windows pages, `storage` and `startup-folder`. Nothing in the interface links to them, so there is no button to test.
