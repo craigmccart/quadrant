@@ -21,7 +21,10 @@ function mount(root) {
     }
     const known = checks.filter((c) => c.status !== "unknown");
     const passed = known.filter((c) => c.status === "good").length;
-    headline.textContent = known.length === 0 ? "None of the checks could be read." : passed === known.length ? `All ${known.length} checks passed.` : `${passed} of ${known.length} checks passed. The ones that need a look are listed first.`;
+    const unknown = checks.length - known.length;
+    if (!known.length) headline.textContent = "None of the checks could be read.";
+    else if (unknown) headline.textContent = passed + " of " + checks.length + " checks passed. " + unknown + " could not be read.";
+    else headline.textContent = passed === known.length ? `All ${known.length} checks passed.` : `${passed} of ${known.length} checks passed. The ones that need a look are listed first.`;
     // Whatever needs attention goes to the top.
     const sorted = [...checks].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
     fill(

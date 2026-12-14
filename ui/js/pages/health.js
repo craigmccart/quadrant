@@ -1,48 +1,68 @@
-// Health Check: the front door. One pass over space, privacy, speed and
-// security, shown on the four-segment dial, with one safe clean-up button.
-
+// Health Check is read-only. Review opens a tool, never a clean.
 import { api, onProgress } from "../api.js";
 import { h, icon, fill } from "../dom.js";
 import * as fmt from "../format.js";
 import { app, cleanOptions, emit, on, setBusy } from "../store.js";
 import { navigate } from "../router.js";
-import { button, link, statusChip, meter, fullnessTone, showError, chip } from "../ui.js";
-import { runClean } from "../cleanflow.js";
+import { button, link, statusChip, meter, fullnessTone, showError } from "../ui.js";
 import { createDial } from "../dial.js";
 
 const LAST_KEY = "quadrant.lastHealth";
 
 const PILLARS = [
-  { id: "space", label: "Space", icon: "space", page: "junk", blurb: "Junk files that are safe to clear, and how full your system drive is." },
-  { id: "privacy", label: "Privacy", icon: "privacy", page: "privacy", blurb: "Lists Windows keeps of what you opened, searched for and typed." },
-  { id: "speed", label: "Speed", icon: "speed", page: "startup", blurb: "Apps that start with Windows, memory in use and time since a restart." },
-  { id: "security", label: "Security", icon: "security", page: "security", blurb: "Antivirus, firewall, encryption and other protection settings." },
+  { id: "space", label: "Space", icon: "space", page: "junk", blurb: "Temporary files and available storage" },
+  { id: "privacy", label: "Privacy", icon: "privacy", page: "privacy", blurb: "Recent files, searches and activity lists" },
+  { id: "speed", label: "Speed", icon: "speed", page: "startup", blurb: "Startup apps, memory and uptime" },
+  { id: "security", label: "Security", icon: "security", page: "security", blurb: "Antivirus, firewall and other protections" },
 ];
 
-const KIND_LABEL = { junk: "Junk cleaned", privacy: "Privacy traces cleared", large: "Large files removed", duplicates: "Duplicates removed" };
+const NAMES = { junk: "Junk Cleaner", privacy: "Privacy", large: "Large Files", duplicates: "Duplicates" };
+const RANK = { problem: 0, attention: 1, unknown: 2, good: 3 };
 
-/** The slim version of a report that we remember between runs. */
-function slim(report) {
-  return { score: report.score, status: report.status, summary: report.summary, pillars: report.pillars, scannedAt: report.scannedAt, elapsedMs: report.elapsedMs };
+function recent(entry) {
+  const items = entry.items;
+  if (!items.length || items.some((item) => item.toRecycleBin == null)) {
+    return fmt.plural(entry.removed, "item") + " removed · " + entry.skipped + " skipped";
+  }
+  const moved = items.filter((i) => i.toRecycleBin).reduce((n, i) => n + i.removed, 0);
+  return [
+    moved && moved + " moved to bin",
+    entry.removed > moved && (entry.removed - moved) + (entry.kind === "privacy" ? " cleared" : " deleted"),
+    entry.skipped && entry.skipped + " skipped",
+  ].filter(Boolean).join(" · ");
 }
 
-function loadLast() {
-  try {
-    return JSON.parse(localStorage.getItem(LAST_KEY) || "null");
-  } catch {
-    return null;
+function summaryFor(p, report) {
+  if (p.id === "security") {
+    const issues = report.security.filter((c) => c.status === "attention" || c.status === "problem")
+      .sort((a, b) => RANK[a.status] - RANK[b.status]);
+    if (issues.length) {
+      const first = issues[0];
+      return first.label + " · " + first.summary;
+    }
+    if (p.status === "unknown") return "Some protection settings could not be read";
   }
+  if (p.id === "space") {
+    if (report.junk.safeBytes) return p.headline + " available to clear";
+    const drive = p.facts.find((f) => f.label.startsWith("Free on "));
+    return drive ? drive.label + " · " + drive.value : "No recommended clean-up";
+  }
+  return p.headline + " " + p.caption;
 }
 
 function mount(root) {
-  let report = null; // a full report from this run
-  let last = loadLast(); // the slim one from a previous run
   let running = false;
+  let revision = 0;
+  let last = 0;
+  try {
+    // Older versions cached a verdict. Show only the time of that check.
+    last = Number(JSON.parse(localStorage.getItem(LAST_KEY))?.scannedAt) || 0;
+  } catch { /* Storage is optional. */ }
 
   const dial = createDial((id) => focusPillar(id));
 
   // ── Hero ──────────────────────────────────────────────────────────────────
-  const headline = h("h1", { class: "hero-headline" });
+  const headline = h("h1", { class: "hero-headline", "aria-live": "polite" });
   const sub = h("p", { class: "hero-sub" });
   const actions = h("div", { class: "hero-actions" });
   const progressText = h("div", { class: "hero-progress-text" });
@@ -57,59 +77,41 @@ function mount(root) {
   );
 
   // ── Pillars ───────────────────────────────────────────────────────────────
-  const pillarEls = {};
-  const pillars = h(
-    "section",
-    { class: "pillars", "aria-label": "The four areas checked" },
-    PILLARS.map((def) => {
-      const el = h("article", {
-        class: "pillar",
-        dataset: { pillar: def.id },
-        onmouseenter: () => dial.highlight(def.id),
-        onmouseleave: () => dial.highlight(null),
-      });
-      pillarEls[def.id] = el;
-      return el;
-    })
-  );
+  const pillars = h("section", { class: "pillars", "aria-label": "Health Check areas" });
 
   function focusPillar(id) {
     dial.highlight(id);
-    for (const [key, el] of Object.entries(pillarEls)) el.classList.toggle("is-focus", key === id);
+    for (const row of pillars.children) row.classList.toggle("is-focus", row.dataset.pillar === id);
   }
 
-  function renderPillars(data, stale) {
-    for (const def of PILLARS) {
-      const p = data?.pillars.find((x) => x.id === def.id);
-      const head = h("div", { class: "pillar-head" }, h("span", { class: "pillar-icon" }, icon(def.icon)), h("h2", { class: "pillar-label" }, def.label), p && statusChip(p.status));
-      if (!p) {
-        fill(pillarEls[def.id], head, h("p", { class: "pillar-blurb" }, def.blurb));
-        continue;
-      }
-      fill(
-        pillarEls[def.id],
-        head,
-        h("div", { class: "pillar-figure" }, h("span", { class: "pillar-headline num" }, p.headline), h("span", { class: "pillar-caption" }, p.caption)),
-        h(
-          "dl",
-          { class: "pillar-facts" },
-          p.facts.map((f) => h("div", { class: "fact" }, h("dt", null, f.label), h("dd", { class: "num" }, f.value)))
-        ),
-        link(p.actionLabel, () => navigate(p.page))
-      );
-      pillarEls[def.id].classList.toggle("is-stale", stale);
+  function renderPillars(report) {
+    const areas = PILLARS.map((area) => ({ ...area, finding: report?.pillars.find((p) => p.id === area.id) }));
+    if (report) {
+      areas.sort((a, b) => RANK[a.finding.status] - RANK[b.finding.status]
+        || Number(b.id === "security") - Number(a.id === "security"));
     }
+    fill(pillars, areas.map(({ id, label, page, blurb, finding }) => {
+      const issueCount = id === "security" && report ?
+        report.security.filter((c) => c.status === "attention" || c.status === "problem").length : 0;
+      const highlight = () => dial.highlight(id);
+      const reset = () => dial.highlight(null);
+      return h("button", {
+        type: "button", class: "pillar", dataset: { pillar: id },
+        onmouseenter: highlight, onmouseleave: reset, onfocus: highlight, onblur: reset,
+        onclick: () => navigate(page),
+      }, h("span", { class: "pillar-title" }, icon(id), label),
+      h("span", { class: "pillar-description" }, finding ? summaryFor(finding, report) : blurb),
+      finding && statusChip(finding.status, finding.status === "unknown" ? "Incomplete" : issueCount > 1 ? issueCount + " to review" : undefined),
+      h("span", { class: "pillar-link" }, h("span", null, finding ? "Review" : "Open"), icon("chevron-right")));
+    }));
+    return areas.find((area) => area.finding && area.finding.status !== "good");
   }
 
-  // ── Storage and history ───────────────────────────────────────────────────
   const storageBody = h("div", { class: "drive-list" });
   const historyBody = h("div", { class: "history" });
-  const lower = h(
-    "div",
-    { class: "home-lower" },
-    h("section", { class: "panel" }, h("div", { class: "panel-head" }, h("h2", { class: "section-title" }, "Storage"), link("Disk map", () => navigate("disk"))), h("div", { class: "panel-pad" }, storageBody)),
-    h("section", { class: "panel" }, h("div", { class: "panel-head" }, h("h2", { class: "section-title" }, "Cleaned so far")), h("div", { class: "panel-pad" }, historyBody))
-  );
+  const activity = h("details", { class: "panel activity" }, h("summary", null, "Recent activity", icon("chevron-right")), historyBody);
+  const storage = h("section", { class: "panel storage", "aria-label": "Storage" }, storageBody, link("Disk map", () => navigate("disk")));
+  activity.addEventListener("toggle", () => { if (activity.open) loadHistory(); });
 
   async function loadStorage() {
     try {
@@ -124,18 +126,10 @@ function mount(root) {
           const used = d.totalBytes - d.freeBytes;
           const usedFraction = d.totalBytes ? used / d.totalBytes : 0;
           const letter = d.mount.replace(/\\$/, "");
-          return h(
-            "div",
-            { class: "drive" },
-            h(
-              "div",
-              { class: "drive-top" },
-              h("span", { class: "drive-name" }, letter, d.label && h("span", { class: "drive-label" }, d.label)),
-              d.kind !== "Unknown" && chip(d.kind),
-              h("span", { class: "drive-free num" }, `${fmt.bytes(d.freeBytes)} free of ${fmt.bytes(d.totalBytes)}`)
-            ),
-            meter(usedFraction, fullnessTone(usedFraction))
-          );
+          return h("div", { class: "drive" },
+            h("strong", { title: d.label }, letter),
+            meter(usedFraction, fullnessTone(usedFraction)),
+            h("span", { class: "num" }, fmt.bytes(d.freeBytes) + " free of " + fmt.bytes(d.totalBytes)));
         })
       );
     } catch (err) {
@@ -146,22 +140,9 @@ function mount(root) {
   async function loadHistory() {
     try {
       const history = await api.history();
-      if (history.entries.length === 0) {
-        fill(historyBody, h("p", { class: "muted" }, "Nothing cleaned yet. Each clean-up leaves a short receipt here, with what was removed and how much space it gave back."));
-        return;
-      }
-      const total = fmt.bytesParts(history.totalFreedBytes);
-      fill(
-        historyBody,
-        h("div", { class: "history-total" }, h("span", { class: "history-number num" }, total.value), h("span", { class: "history-unit" }, total.unit), h("span", { class: "history-caption" }, `freed across ${fmt.plural(history.entries.length, "clean-up")}`)),
-        h(
-          "ul",
-          { class: "history-list" },
-          history.entries.slice(0, 4).map((e) =>
-            h("li", null, h("span", { class: "history-kind" }, KIND_LABEL[e.kind] || "Cleaned"), h("span", { class: "history-when" }, fmt.when(e.at)), h("span", { class: "history-freed num" }, fmt.bytes(e.freedBytes)))
-          )
-        )
-      );
+      fill(historyBody, history.entries.length ? h("ul", { class: "history-list" }, history.entries.slice(0, 4).map((e) =>
+        h("li", null, h("strong", null, NAMES[e.kind] || "Clean-up"), h("span", null, fmt.when(e.at)), h("span", null, recent(e)))
+      )) : "Your clean-up receipts will appear here.");
     } catch (err) {
       fill(historyBody, h("p", { class: "muted" }, err.message));
     }
@@ -171,32 +152,24 @@ function mount(root) {
 
   function render() {
     progress.hidden = true;
-    hero.dataset.state = report ? "result" : last ? "stale" : "idle";
-
-    if (report) {
-      dial.result(report);
-      headline.textContent = report.summary;
-      fill(sub, `Checked ${fmt.when(report.scannedAt)}, in ${fmt.elapsed(report.elapsedMs)}. Nothing has been changed.`);
-      const canClean = report.quickCleanBytes > 0;
-      fill(
-        actions,
-        canClean && button(`Clear ${fmt.bytes(report.quickCleanBytes)} of safe junk`, { variant: "primary", size: "lg", icon: "junk", onClick: quickClean }),
-        button("Check again", { size: "lg", icon: "refresh", variant: canClean ? undefined : "primary", onClick: run })
-      );
-      renderPillars(report, false);
-    } else if (last) {
-      dial.result(last, true);
-      headline.textContent = last.summary;
-      fill(sub, `From your last check, ${fmt.when(last.scannedAt)}. Run it again to see where things stand now.`);
-      fill(actions, button("Run Health Check", { variant: "primary", size: "lg", icon: "play", onClick: run }));
-      renderPillars(last, true);
-    } else {
+    const report = app.health;
+    const priority = renderPillars(report);
+    hero.dataset.state = report ? "result" : "idle";
+    if (!report) {
       dial.idle();
-      headline.textContent = "See how this PC is doing.";
-      fill(sub, "One pass over disk space, privacy traces, startup apps and security settings. It only looks. Nothing is removed or changed until you say so.");
+      headline.textContent = last ? "Ready for a fresh check?" : "How’s your PC doing?";
+      sub.textContent = (last ? "Last checked " + fmt.when(last) + ". " : "") + "Check four areas of your PC without changing anything.";
       fill(actions, button("Run Health Check", { variant: "primary", size: "lg", icon: "play", onClick: run }));
-      renderPillars(null, false);
+      return;
     }
+    const incomplete = !report.security.length || report.security.some((c) => c.status === "unknown");
+    dial.result(report, incomplete);
+    headline.textContent = report.summary;
+    sub.textContent = "Checked " + fmt.when(report.scannedAt) + ". " +
+      (incomplete ? "Security checks incomplete. No changes made." : "No changes made.");
+    fill(actions,
+      priority && button("Review findings", { variant: "primary", size: "lg", iconAfter: "chevron-right", onClick: () => navigate(priority.page) }),
+      button("Check again", { size: "lg", icon: "refresh", variant: priority ? "quiet" : "primary", onClick: run }));
   }
 
   function showProgress(p) {
@@ -215,19 +188,20 @@ function mount(root) {
     setBusy("health", true);
     hero.dataset.state = "scanning";
     headline.textContent = "Checking this PC";
-    fill(sub, "This usually takes under a minute. You can use the other tools while it runs.");
-    fill(actions, button("Stop", { icon: "stop", size: "lg", onClick: () => api.cancel("health") }));
+    const startRevision = revision;
+    sub.textContent = "You can use the other tools while this runs.";
+    renderPillars(null);
+    const stopButton = button("Stop", { icon: "stop", onClick: () => api.cancel("health").catch(showError) });
+    fill(actions, stopButton);
+    stopButton.focus({ preventScroll: true });
     progressBar.firstChild.style.width = "0%";
     showProgress({ message: "Starting", fraction: 0 });
     const stop = onProgress("health", showProgress);
     try {
-      report = await api.healthCheck(cleanOptions());
-      last = slim(report);
-      try {
-        localStorage.setItem(LAST_KEY, JSON.stringify(last));
-      } catch {
-        // Not being able to remember the result is not worth a message.
-      }
+      const report = await api.healthCheck(cleanOptions());
+      if (revision !== startRevision) return;
+      last = report.scannedAt;
+      try { localStorage.setItem(LAST_KEY, JSON.stringify({ scannedAt: last })); } catch { /* Optional. */ }
       app.health = report;
       emit("health", report);
     } catch (err) {
@@ -236,46 +210,27 @@ function mount(root) {
       stop();
       running = false;
       setBusy("health", false);
+      const restoreFocus = document.activeElement === stopButton;
       render();
+      if (restoreFocus) actions.firstElementChild.focus({ preventScroll: true });
       loadStorage();
     }
   }
 
-  async function quickClean() {
-    if (running || !report) return;
-    const chosen = report.junk.categories.filter((c) => report.quickCleanIds.includes(c.id));
-    running = true;
-    try {
-      const done = await runClean("junk", chosen, (p) => {
-        hero.dataset.state = "scanning";
-        showProgress({ ...p, message: p.message || "Clearing" });
-      });
-      running = false;
-      if (done) {
-        // Measure again so the dial shows the PC as it is now.
-        await run();
-      } else {
-        render();
-      }
-    } catch (err) {
-      running = false;
-      showError(err);
-      render();
-    }
+  function invalidate() {
+    revision++;
+    app.health = null;
+    if (!running) render();
+    loadStorage();
+    if (activity.open) loadHistory();
   }
-
-  root.append(hero, pillars, lower);
+  root.append(hero, pillars, storage, activity);
+  on("cleaned", invalidate);
+  on("removed", invalidate);
+  on("startupChanged", invalidate);
+  on("settings", (key) => { if (key === "tempMinAgeHours") invalidate(); });
   render();
   loadStorage();
-  loadHistory();
-  on("cleaned", loadHistory);
-  on("removed", loadHistory);
-
-  return {
-    onShow() {
-      loadHistory();
-    },
-  };
 }
 
 export default { id: "health", label: "Health Check", icon: "health", mount };

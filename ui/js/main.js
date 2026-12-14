@@ -65,8 +65,7 @@ function buildSidebar() {
   fill(
     document.getElementById("sidebar-foot"),
     navItem(settingsPage),
-    adminChip,
-    h("div", { class: "version" }, h("span", null, `Version ${app.version}`), h("span", null, "sonofg0tham"))
+    adminChip
   );
 }
 

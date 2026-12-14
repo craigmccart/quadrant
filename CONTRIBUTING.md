@@ -10,7 +10,7 @@ Thanks for taking a look. Quadrant is a small Windows PC care app that deletes f
 
 ## Setup
 
-You need Windows 10 or 11 with the WebView2 runtime, and Rust from [rustup.rs](https://rustup.rs).
+The beta targets Windows 11 x64. Install WebView2, [Rust for MSVC](https://rustup.rs) and the [Microsoft C++ Build Tools](https://v2.tauri.app/start/prerequisites/) with Desktop development with C++ and a Windows SDK.
 
 ```bat
 git clone https://github.com/craigmccart/quadrant
@@ -27,11 +27,21 @@ To work on the interface without building the app, serve the `ui/` folder with a
 These must pass before a pull request can merge:
 
 ```bat
-cargo test -p quadrant-core
-cargo build -p quadrant
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test -p quadrant-core --locked
+cargo build --release --locked -p quadrant
+cargo deny --locked check
+python tools/build-notices.py --check
 ```
 
 The tests use temporary folders and scratch registry keys only. A new test must do the same: never touch real system locations, the real Run keys, or open windows.
+
+Use Python 3.10 or newer for the maintenance scripts. After a dependency or asset change, run `python tools/build-notices.py` and review the generated changes. The generator reads the locked Windows graph and groups identical notices. Check new crates for separate third-party terms. Include the notices in the same pull request.
+
+For interface changes, install Python Playwright in a virtual environment with `python -m pip install playwright`. With Microsoft Edge installed, run `python tools/check-ui.py`. It uses a disposable browser profile and the mock backend. Add `--screenshots` only to update both README images.
+
+GitHub also checks for secrets, scans Rust, JavaScript and workflows with CodeQL and reviews dependency changes. See the [beta release checklist](tools/sandbox/RELEASE.md) for isolated testing.
 
 ## Adding a junk or privacy category
 

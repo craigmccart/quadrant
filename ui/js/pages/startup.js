@@ -4,7 +4,7 @@
 import { api } from "../api.js";
 import { h, fill } from "../dom.js";
 import * as fmt from "../format.js";
-import { app, on } from "../store.js";
+import { app, emit, on } from "../store.js";
 import { button, pageHead, stats, table, twoLine, toggle, showError, note, restartAsAdmin, chip } from "../ui.js";
 
 function mount(root) {
@@ -48,6 +48,7 @@ function mount(root) {
   async function change(item, enabled, input) {
     try {
       items = await api.startupSet(item.id, enabled);
+      emit("startupChanged");
     } catch (err) {
       input.checked = !enabled;
       showError(err);

@@ -226,8 +226,13 @@ function makePage(area) {
 
     function renderAdvice() {
       if (area !== "junk") return;
+      if (!settings.aiEnabled || !settings.aiModel) {
+        fill(adviceHost);
+        return;
+      }
       const box = h("div", { class: "advice-body" });
       const ask = async () => {
+        if (!settings.aiEnabled || !settings.aiModel) return;
         fill(box, h("p", { class: "subtle" }, "Asking the local model. The first answer can take a minute while the model loads."));
         try {
           const text = await api.aiSummarise(settings.aiEndpoint, settings.aiModel);
@@ -245,7 +250,7 @@ function makePage(area) {
           h("div", { class: "panel-pad" }, box)
         )
       );
-      fill(box, h("p", { class: "muted" }, "Optional. A model running on this PC can explain this scan in plain English and suggest an order to clear things in. It only sees the category names and sizes above, and nothing leaves this PC. Set it up in Settings."));
+      fill(box, h("p", { class: "muted" }, "Optional. A model running on this PC can explain this scan in plain English and suggest an order to clear things in. It receives category names, sizes, counts and ratings. File names and paths are excluded. You can turn it off in Settings."));
     }
 
     function render() {
@@ -268,7 +273,9 @@ function makePage(area) {
 
     // ── Actions ─────────────────────────────────────────────────────────────
 
+    let optionsRevision = 0;
     async function runScan() {
+      const revision = optionsRevision;
       if (running) return;
       running = true;
       setBusy(copy.id, true);
@@ -278,7 +285,8 @@ function makePage(area) {
       renderActions();
       const stop = onProgress(area, busy.update);
       try {
-        adopt(await api.cleanScan(area, cleanOptions()));
+        const next = await api.cleanScan(area, cleanOptions());
+        if (optionsRevision === revision) adopt(next);
       } catch (err) {
         showError(err);
       } finally {
@@ -333,9 +341,11 @@ function makePage(area) {
     });
     // Clearing the "leave recent temp files" rule changes the numbers.
     on("settings", (key) => {
-      if (key === "tempMinAgeHours" && scan && !running) {
+      if (key === "aiEnabled" || key === "aiModel") renderAdvice();
+      if (key === "tempMinAgeHours") {
+        optionsRevision++;
         scan = null;
-        render();
+        if (!running) render();
       }
     });
 

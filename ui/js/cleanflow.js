@@ -37,7 +37,7 @@ export function confirmClean(area, categories) {
       "p",
       null,
       area === "junk"
-        ? "This is what will be removed. Anything in use is skipped and left where it is."
+        ? "These are estimates. Quadrant checks the selected categories again and skips files in use."
         : "This clears the lists below. Your files themselves are not touched."
     ),
     ledger(rows),
@@ -64,31 +64,19 @@ export function confirmClean(area, categories) {
 export function showReceipt(report) {
   const rows = report.items.map((item) => ({
     name: item.label,
-    note:
-      item.skipped > 0
-        ? `${fmt.plural(item.removed, "item")} removed, ${fmt.count(item.skipped)} skipped`
-        : `${fmt.plural(item.removed, "item")} removed`,
-    value: item.freedBytes > 0 ? fmt.bytes(item.freedBytes) : "Cleared",
+    note: fmt.plural(item.removed, "item") + (item.toRecycleBin ? " moved to the Recycle Bin" :
+      report.area === "privacy" ? " cleared" : " permanently deleted") + (item.skipped ? ", " + item.skipped + " skipped" : ""),
+    value: item.freedBytes || item.recycledBytes ? fmt.bytes(item.freedBytes + item.recycledBytes) : fmt.count(item.removed),
   }));
-  rows.push({ name: "Freed", value: fmt.bytes(report.freedBytes), total: true });
-
-  const nothing = report.removed === 0;
+  const moved = report.items.filter((item) => item.toRecycleBin).reduce((n, item) => n + item.recycledBytes, 0);
+  if (moved) rows.push({ name: "Moved to the Recycle Bin", value: fmt.bytes(moved), total: true });
+  if (report.freedBytes) rows.push({ name: "Space freed (estimate)", value: fmt.bytes(report.freedBytes), total: true });
   return dialog({
-    title: nothing ? "Nothing was removed" : report.freedBytes > 0 ? `${fmt.bytes(report.freedBytes)} freed` : "All cleared",
+    title: report.removed ? "Clean-up results" : "No removals confirmed",
     body: [
-      h(
-        "p",
-        null,
-        nothing
-          ? "Everything selected was in use, protected or already gone."
-          : `${fmt.plural(report.removed, "item")} removed in ${fmt.elapsed(report.elapsedMs)}.`
-      ),
+      h("p", null, fmt.plural(report.removed, "item") + " removed in " + fmt.elapsed(report.elapsedMs) + "."),
       ledger(rows),
-      report.skipped > 0 &&
-        note(
-          "info",
-          `${fmt.plural(report.skipped, "item")} skipped because ${report.skipped === 1 ? "it was" : "they were"} in use, too recent or protected. That is normal. Closing your browsers, or running as administrator, lets more be cleared.`
-        ),
+      report.skipped > 0 && note("info", fmt.plural(report.skipped, "item") + " skipped or unconfirmed. Some files may be in use, protected or too recent."),
     ],
     buttons: [{ label: "Done", value: true, variant: "primary", autofocus: true }],
   });

@@ -7,7 +7,7 @@
 use std::time::Instant;
 
 use crate::model::{
-    Area, CleanOptions, CleanScan, Fact, HealthReport, Pillar, Progress, Risk, SecurityCheck,
+    Area, CleanOptions, CleanScan, Fact, HealthReport, Pillar, Progress, SecurityCheck,
     StartupItem, Status, SystemOverview,
 };
 use crate::util::{fmt_bytes, fmt_duration, now_unix};
@@ -211,11 +211,16 @@ fn security_pillar(checks: &[SecurityCheck]) -> Pillar {
         facts.push(fact("Could not check", plural(unknown, "item", "items")));
     }
 
-    // If nothing could be read we must not claim a clean bill of health.
-    let status = if known.is_empty() {
+    // The numerical score is only a guide. A high average must never
+    // turn a failed, incomplete or unreadable check into an all-clear.
+    let status = if problems > 0 {
+        Status::Problem
+    } else if attention > 0 {
+        Status::Attention
+    } else if unknown > 0 || known.is_empty() {
         Status::Unknown
     } else {
-        status_for(score)
+        Status::Good
     };
 
     Pillar {
@@ -223,7 +228,7 @@ fn security_pillar(checks: &[SecurityCheck]) -> Pillar {
         label: "Security".into(),
         score,
         status,
-        headline: format!("{passed} of {}", known.len()),
+        headline: format!("{passed} of {}", checks.len()),
         caption: "checks passed".into(),
         facts,
         page: "security".into(),
@@ -257,18 +262,21 @@ pub fn score(
         .filter(|p| matches!(p.status, Status::Attention | Status::Problem))
         .count();
 
-    // One real problem should never be hidden behind a high average.
-    let any_problem = pillars.iter().any(|p| p.status == Status::Problem);
-    let status = match status_for(overall) {
-        Status::Good if any_problem => Status::Attention,
-        other => other,
+    let incomplete = security.is_empty() || security.iter().any(|c| c.status == Status::Unknown);
+    let status = if pillars.iter().any(|p| p.status == Status::Problem) {
+        Status::Problem
+    } else if needing > 0 {
+        Status::Attention
+    } else if incomplete {
+        Status::Unknown
+    } else {
+        Status::Good
     };
-
-    let summary = match (status, needing) {
-        (Status::Good, 0) => "Your PC is in good shape.".to_string(),
-        (Status::Good, _) => "Your PC is in good shape, with a little tidying to do.".to_string(),
-        (_, 1) => "One area could do with attention.".to_string(),
-        (_, n) => format!("{} areas could do with attention.", number_word(n)),
+    let summary = match needing {
+        0 if incomplete => "Some checks were unavailable".to_string(),
+        0 => "Your PC is in good shape.".to_string(),
+        1 => "One area to review".to_string(),
+        n => format!("{} areas to review", number_word(n)),
     };
 
     (overall, status, summary, pillars)
@@ -329,14 +337,6 @@ pub fn run(opts: CleanOptions, ctx: &Ctx) -> Result<HealthReport> {
 
     let (overall, status, summary, pillars) = score(&junk, &privacy, &startup_items, &checks, &sys);
 
-    let quick: Vec<_> = junk
-        .categories
-        .iter()
-        .filter(|c| c.risk == Risk::Safe && c.default_selected && c.bytes > 0)
-        .collect();
-    let quick_clean_bytes = quick.iter().map(|c| c.bytes).sum();
-    let quick_clean_ids = quick.iter().map(|c| c.id.clone()).collect();
-
     ctx.step("Done", 1.0);
     Ok(HealthReport {
         score: overall,
@@ -349,8 +349,6 @@ pub fn run(opts: CleanOptions, ctx: &Ctx) -> Result<HealthReport> {
         privacy,
         startup: startup_items,
         security: checks,
-        quick_clean_ids,
-        quick_clean_bytes,
     })
 }
 
@@ -502,13 +500,31 @@ mod tests {
         let sec = pillars.iter().find(|p| p.id == "security").unwrap();
         assert_eq!(sec.score, 25);
         assert_eq!(sec.status, Status::Problem);
-        assert_eq!(status, Status::Attention);
+        assert_eq!(status, Status::Problem);
     }
 
     #[test]
     fn unreadable_security_checks_are_unknown_not_good() {
         let p = security_pillar(&[check(Status::Unknown), check(Status::Unknown)]);
         assert_eq!(p.status, Status::Unknown);
-        assert_eq!(p.headline, "0 of 0");
+        assert_eq!(p.headline, "0 of 2");
+    }
+
+    #[test]
+    fn security_findings_survive_a_high_average() {
+        for expected in [Status::Problem, Status::Attention, Status::Unknown] {
+            let checks = [check(Status::Good), check(expected)];
+            let (_, status, summary, pillars) = score(
+                &scan(Area::Junk, 0, 0, 0),
+                &scan(Area::Privacy, 0, 0, 0),
+                &[],
+                &checks,
+                &system(60, 40, 1),
+            );
+            assert_eq!(status, expected);
+            assert_eq!(pillars[3].status, expected);
+            assert!(!summary.contains("good shape"));
+        }
+        assert_eq!(security_pillar(&[]).status, Status::Unknown);
     }
 }

@@ -1,0 +1,30 @@
+# Quadrant 3.0.0-beta.1 release checklist
+
+Target Windows 11 x64 with WebView2. Windows 10 is unverified. Leave the beta unpublished while any required evidence is missing. Record the commit, build SHA-256, Windows build, date and result for each pass. Keep raw logs and identifying screenshots private.
+
+## Candidate
+
+- [ ] Required GitHub checks pass on the candidate commit. Review the findings on the pull request and any outstanding repository alerts.
+- [ ] Run the Release workflow manually on that commit. Check the hash and verify the workflow attestation. Copy the verified candidate into the Sandbox kit's mapped build folder. Do not substitute an older local executable.
+- [ ] Run the [standard and elevated passes](CHECKLIST.md) in a fresh [Windows Sandbox](README.md). Confirm actual rights in the guest. Record unavailable checks without marking them as passes. Do not run the seed or collection scripts on the host.
+- [ ] Confirm ordinary recycled files can be restored with the original content. On the disabled and undersized bin drives, the original must remain and no permanent deletion may occur. Confirm receipts distinguish moved, permanently deleted and skipped items.
+- [ ] Check junk and privacy cleaning, protected locations, locked and changed files, cancellation, duplicates and startup toggles. Confirm that a change invalidates Health Check. Stop for any unexpected removal, misleading protection result or privilege failure.
+
+## First-time users
+
+Use three independent sessions with fresh profiles and disposable data. Do not coach, point out controls or demonstrate the app first. Ask each person to inspect the PC, explain what needs attention and review a proposed clean without deleting anything. Afterwards ask what would happen if they confirmed it.
+
+| Session | Found the check | Explained findings | Reviewed without changes | Understood consequences |
+| --- | --- | --- | --- | --- |
+| A | Pending | Pending | Pending | Pending |
+| B | Pending | Pending | Pending | Pending |
+| C | Pending | Pending | Pending | Pending |
+
+Resolve critical confusion and repeat affected tests on the revised candidate.
+
+## Publication
+
+- [ ] Review the supported platform, known gaps and changelog. Date the beta entry before tagging.
+- [ ] Tag the approved commit on master as `v3.0.0-beta.1`. Check that GitHub creates a draft pre-release with the EXE and its checksum and does not mark it latest.
+- [ ] Verify the draft files against the [download instructions](../../README.md#download-and-check). Confirm the attested repository, workflow, commit and tag. If the binary differs from the tested candidate, repeat the isolated checks on the exact draft binary.
+- [ ] Craig reviews the draft before publication. Confirm the public download and feedback links work. Track reports privately for safety issues and pause distribution if an unintended deletion is reported.

@@ -148,6 +148,12 @@ pub struct CategoryFiles {
 pub struct CleanItemResult {
     pub id: String,
     pub label: String,
+    /// Bytes moved to the bin are still on disk.
+    #[serde(default)]
+    pub recycled_bytes: u64,
+    /// None on receipts written before destinations were recorded.
+    #[serde(default)]
+    pub to_recycle_bin: Option<bool>,
     pub freed_bytes: u64,
     pub removed: u64,
     /// Locked, in use, too new, or access denied.
@@ -313,6 +319,8 @@ pub struct RemoveFailure {
 pub struct RemoveReport {
     pub removed: u64,
     pub failed: u64,
+    /// Bytes moved to the bin are still on disk.
+    pub recycled_bytes: u64,
     pub freed_bytes: u64,
     /// First 50 failures.
     pub failures: Vec<RemoveFailure>,
@@ -509,9 +517,6 @@ pub struct HealthReport {
     pub privacy: CleanScan,
     pub startup: Vec<StartupItem>,
     pub security: Vec<SecurityCheck>,
-    /// Junk category ids that the one-click clean would remove (Safe only).
-    pub quick_clean_ids: Vec<String>,
-    pub quick_clean_bytes: u64,
 }
 
 // ── History ──────────────────────────────────────────────────────────────────

@@ -13,7 +13,7 @@ thiserror = "2"
 rayon = "1"
 walkdir = "2"
 blake3 = "1"
-trash = "5"
+windows-core = "0.62"
 winreg = "0.56"
 sysinfo = "0.40"
 ureq = { version = "3", features = ["json"] }

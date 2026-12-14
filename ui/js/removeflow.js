@@ -27,7 +27,7 @@ export async function removeFiles(kind, files, onProgressUpdate) {
     body: [
       ledger(rows),
       toBin
-        ? note("info", "You can restore these from the Recycle Bin until it is emptied. A file Windows cannot put in the bin (too big, or on a drive without one) is left where it is and listed afterwards.")
+        ? note("info", "You can restore these from the Recycle Bin until it is emptied. If Windows offers permanent deletion, cancel it. Check the bin before emptying it.")
         : note("attention", "These will be deleted permanently and cannot be restored. You can switch to using the Recycle Bin in Settings."),
       kind === "duplicates" && h("p", { class: "subtle" }, "At least one copy of every file is always kept."),
     ],
@@ -48,15 +48,18 @@ export async function removeFiles(kind, files, onProgressUpdate) {
   }
   emit("removed", report);
 
+  const result = fmt.plural(report.removed, "file") + (toBin
+    ? " moved to the Recycle Bin (" + fmt.bytes(report.recycledBytes) + ")"
+    : " permanently deleted (" + fmt.bytes(report.freedBytes) + ")");
   if (report.failed === 0) {
-    toast(`${fmt.plural(report.removed, "file")} ${toBin ? "moved to the Recycle Bin" : "deleted"}, ${fmt.bytes(report.freedBytes)} freed.`, "good");
+    toast(result, "good");
     return report;
   }
 
   await dialog({
-    title: report.removed > 0 ? `${fmt.plural(report.removed, "file")} removed, ${fmt.count(report.failed)} left in place` : "Nothing was removed",
+    title: report.removed ? result : "No removals confirmed",
     body: [
-      h("p", null, report.removed > 0 ? `${fmt.bytes(report.freedBytes)} freed. These could not be removed:` : "None of the files could be removed:"),
+      h("p", null, fmt.plural(report.failed, "item") + " skipped or unconfirmed. Check these files before trying again."),
       ledger(report.failures.map((f) => ({ name: f.path, note: f.reason, value: "" }))),
       report.failed > report.failures.length && h("p", { class: "subtle" }, `and ${fmt.count(report.failed - report.failures.length)} more.`),
     ],
