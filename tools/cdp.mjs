@@ -126,7 +126,7 @@ try {
       writeFileSync(file, Buffer.from(data, "base64"));
       console.log("saved " + singleLine(file));
     } else if (step === "console") {
-      console.log(consoleErrors.length ? consoleErrors.map(singleLine).join("\n") : "no console errors");
+      console.log(consoleErrors.length ? singleLine(JSON.stringify(consoleErrors)) : "no console errors");
     } else {
       throw new Error("Unknown step " + step);
     }
@@ -134,7 +134,7 @@ try {
 } catch (e) {
   failed = true;
   console.error("FAILED: " + singleLine(e.message));
-  if (consoleErrors.length) console.error(consoleErrors.map(singleLine).join("\n"));
+  if (consoleErrors.length) console.error(singleLine(JSON.stringify(consoleErrors)));
 }
 ws.close();
 process.exit(failed ? 1 : 0);
