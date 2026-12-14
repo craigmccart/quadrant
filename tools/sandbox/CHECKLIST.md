@@ -1,6 +1,6 @@
 # Quadrant sandbox checklist
 
-This tests Quadrant 3.0.0 inside Windows Sandbox, in two passes: first with standard rights, then as administrator.
+This tests Quadrant 3.0.0-beta.1 inside Windows Sandbox, in two passes: first with standard rights, then as administrator.
 
 Each step has three parts:
 
@@ -192,9 +192,9 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 ### 13. Health Check (look only)
 
-**Do:** Open Health Check. Click "Run Health Check". Do not click "Clear ... of safe junk".
+**Do:** Open Health Check. Click "Run Health Check". If offered, click "Review findings". Confirm this opens the highest-priority tool without removing anything. Return to Health Check.
 
-**Expect:** It finishes and shows Space, Privacy, Speed and Security. Note the score.
+**Expect:** It finishes and shows Space, Privacy, Speed and Security. Record the score or "Incomplete" if a protection setting could not be read.
 
 - [ ] Matches
 
@@ -233,11 +233,11 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Expect:**
 - The confirm box says "Some of this needs administrator rights. Without them, protected files are skipped and reported."
-- "Large old downloads": "2 items removed, 2 skipped". The dot-ended name and `com1.iso` are refused.
+- "Large old downloads": "2 items moved to the Recycle Bin, 2 skipped". The dot-ended name and `com1.iso` are refused.
 - "Temporary files": at least 1 skipped. The kit holds one file open.
 - "Crash dumps and error reports": at least 1 skipped. The kit put a fake `MEMORY.DMP` in the Windows folder, which a standard user cannot delete.
 - Any admin category that did list items shows them skipped.
-- A note says skipped items are normal.
+- The receipt separates skipped items and moves to the bin from space freed. Check the two moved items are recoverable in the bin.
 
 - [ ] Matches
 
@@ -258,7 +258,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 ### 18. Privacy
 
 **Do:**
-- Open Privacy. It shows the Health Check's results; click "Scan again".
+- Open Privacy. Run a fresh scan with the scan button.
 - Tick every category. Clear, then "Clear now".
 
 **Expect items removed for:**
@@ -314,7 +314,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Expect:**
 - The confirm box is titled "Move 2 files to the Recycle Bin?".
-- Then: "2 files moved to the Recycle Bin, 6.0 MB freed."
+- Then: "2 files moved to the Recycle Bin (6.0 MB)"
 - The Folder 3 copy stays.
 
 - [ ] Matches
@@ -330,7 +330,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Expect:**
 - The confirm box is titled "Delete 2 files for good?".
-- Then: "2 files deleted, 8.0 MB freed."
+- Then: "2 files permanently deleted (8.0 MB)"
 - The Folder 3 copy stays.
 
 - [ ] Matches, and the setting is back on
@@ -358,7 +358,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 - If Windows asks whether to delete it permanently, click No, take a screenshot, note it.
 
 **Expect:**
-- PASS: nothing deleted. Most likely "Nothing was removed", with a reason starting "Could not move it to the Recycle Bin (".
+- PASS: nothing deleted. Most likely "No removals confirmed", with a reason starting "Move to the Recycle Bin unconfirmed (".
 - Both copies are still on R:.
 - FAIL: the copy is gone and is not in the Recycle Bin.
 - **Record** the exact reason text.
@@ -410,7 +410,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Do:** Tick only `large-recycle-me.iso`. Click Move ("Move 1 file"), then "Move to Recycle Bin".
 
-**Expect:** "1 file moved to the Recycle Bin, 60.0 MB freed."
+**Expect:** "1 file moved to the Recycle Bin (60.0 MB)"
 
 - [ ] Matches
 
@@ -421,7 +421,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 - Take a screenshot of the result. Then open Downloads in File Explorer.
 
 **Expect:**
-- "Nothing was removed", listing both, each with a reason.
+- "No removals confirmed", listing both, each with a reason.
 - `com1.iso`: probably "Its name is one Windows cannot recycle safely".
 - `old-setup.exe.`: may say "Changed since the scan" instead, because a first check finds the small twin.
 - **Record** the exact reason for each.
@@ -436,7 +436,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 - Double-click "Change a scanned file" on the desktop. Click OK on its box. Do not scan again.
 - Back in Quadrant, click Move, then "Move to Recycle Bin".
 
-**Expect:** "Nothing was removed", with the reason "Changed since the scan". The file stays.
+**Expect:** "No removals confirmed", with the reason "Changed since the scan". The file stays.
 
 - [ ] Matches
 
@@ -449,7 +449,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Expect:**
 - The confirm box is titled "Delete 1 file for good?".
-- Then: "1 file deleted, 61.0 MB freed."
+- Then: "1 file permanently deleted (61.0 MB)"
 
 - [ ] Matches, and the setting is back on
 
@@ -474,7 +474,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 - If Windows asks whether to delete it permanently, click No, take a screenshot, note it.
 
 **Expect:**
-- PASS: nothing deleted, most likely with a reason starting "Could not move it to the Recycle Bin (".
+- PASS: nothing deleted, most likely with a reason starting "Move to the Recycle Bin unconfirmed (".
 - The file is still on R:.
 - FAIL: it is gone and is not in the Recycle Bin.
 - **Record** the reason text.
@@ -815,9 +815,9 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 
 ### 69. Health Check as administrator
 
-**Do:** Open Health Check. Click "Run Health Check". Do not click "Clear ... of safe junk".
+**Do:** Open Health Check. Click "Run Health Check". If offered, click "Review findings". Confirm this opens the highest-priority tool without removing anything. Return to Health Check.
 
-**Expect:** It finishes and shows all four areas. Note the score.
+**Expect:** It finishes and shows all four areas. Record the score or "Incomplete" if a protection setting could not be read.
 
 - [ ] Matches
 
@@ -832,7 +832,7 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 - No "Needs administrator" chips. "Windows temporary files" and "Prefetch data" now list items.
 - These now remove items: "Windows temporary files", "Windows Update downloads", "Old Windows logs", "Prefetch data", "Crash dumps and error reports".
 - "Temporary files" still has at least 1 skipped (the held-open file).
-- "Large old downloads" again: "2 items removed, 2 skipped".
+- "Large old downloads" again: "2 items moved to the Recycle Bin, 2 skipped".
 
 - [ ] Matches
 
@@ -866,7 +866,7 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 - The picker works and Cancel changes nothing, with no error.
 - Four copies ticked: Folder 1 and Folder 2 of both sets.
 - The confirm box says "Move 4 files to the Recycle Bin?".
-- Then: "4 files moved to the Recycle Bin, 14.0 MB freed."
+- Then: "4 files moved to the Recycle Bin (14.0 MB)"
 
 - [ ] Matches
 
@@ -881,8 +881,8 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 
 **Expect:**
 - The picker works and Cancel changes nothing, with no error.
-- "1 file moved to the Recycle Bin, 60.0 MB freed."
-- "Nothing was removed" for the odd names. **Record** the reasons.
+- "1 file moved to the Recycle Bin (60.0 MB)"
+- "No removals confirmed" for the odd names. **Record** the reasons.
 - File Explorer opens with the file selected.
 - No DECOY box at any point.
 

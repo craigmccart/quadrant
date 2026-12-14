@@ -71,8 +71,10 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-      # One test touches the real Recycle Bin and is #[ignore]d; it only runs
-      # when asked for by hand.
+      - name: Check Windows licence notices
+        run: python tools/build-notices.py --check
+
+      # The two tests using the real Recycle Bin are isolated from CI.
       - name: cargo test
         run: cargo test -p quadrant-core --locked
 

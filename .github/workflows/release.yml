@@ -280,7 +280,11 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           VERSION="${TAG#v}"
-          gh release create "$TAG" \
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$TAG" "${flags[@]}" \
             --draft \
             --verify-tag \
             --title "Quadrant $VERSION" \

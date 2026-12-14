@@ -4,7 +4,7 @@ title Quadrant - Build Portable EXE
 cd /d "%~dp0"
 
 echo Building Quadrant (release). The first build takes a few minutes.
-cargo build --release -p quadrant
+cargo build --release -p quadrant --locked
 if %errorlevel% neq 0 (
     echo.
     echo ERROR: the build failed. See the output above.

@@ -1,3 +1,4 @@
+import * as fmt from "./format.js";
 // A stand-in backend with made-up data, used only when the UI is opened in an
 // ordinary browser for design work. It never runs inside the real app (see
 // api.js). Shapes mirror crates/core/src/model.rs.
@@ -165,25 +166,23 @@ const SECURITY = [
 function healthReport() {
   const junk = scanOf("junk", JUNK);
   const privacy = scanOf("privacy", PRIVACY);
-  const quick = junk.categories.filter((c) => c.risk === "safe" && c.bytes > 0);
   return {
-    score: 78, status: "attention", summary: "Two areas could do with attention.",
+    score: 83, status: "attention", summary: "Two areas to review",
     pillars: [
-      { id: "space", label: "Space", score: 71, status: "attention", headline: "5.1 GB", caption: "of junk that is safe to clear",
+      { id: "space", label: "Space", score: 71, status: "attention", headline: fmt.bytes(junk.safeBytes), caption: "of junk that is safe to clear",
         facts: [{ label: "Safe to clear now", value: "5.1 GB" }, { label: "Worth a look first", value: "13.0 GB" }, { label: "Free on C:", value: "251.0 GB (13%)" }],
         page: "junk", actionLabel: "Review junk" },
-      { id: "privacy", label: "Privacy", score: 92, status: "good", headline: "278", caption: "traces of recent activity",
+      { id: "privacy", label: "Privacy", score: 92, status: "good", headline: String(privacy.totalItems), caption: "traces of recent activity",
         facts: [{ label: "Recent files list", value: "148" }, { label: "Jump lists", value: "86" }, { label: "File Explorer search history", value: "23" }],
         page: "privacy", actionLabel: "Review traces" },
-      { id: "speed", label: "Speed", score: 88, status: "good", headline: "9", caption: "apps start with Windows",
+      { id: "speed", label: "Speed", score: 88, status: "good", headline: String(STARTUP.filter((item) => item.enabled).length), caption: "apps start with Windows",
         facts: [{ label: "Switched off", value: "2" }, { label: "Memory in use", value: "59%" }, { label: "Since last restart", value: "3 days 4 hours" }],
         page: "startup", actionLabel: "Review startup" },
-      { id: "security", label: "Security", score: 80, status: "good", headline: "6 of 8", caption: "checks passed",
+      { id: "security", label: "Security", score: 80, status: "attention", headline: "6 of 8", caption: "checks passed",
         facts: [{ label: "Drive encryption", value: "Off for the system drive" }, { label: "Pending restart", value: "Updates are waiting for a restart" }],
         page: "security", actionLabel: "Review security" },
     ],
     scannedAt: now(), elapsedMs: 6100, junk, privacy, startup: STARTUP, security: SECURITY,
-    quickCleanIds: quick.map((c) => c.id), quickCleanBytes: quick.reduce((n, c) => n + c.bytes, 0),
   };
 }
 
@@ -271,14 +270,24 @@ const NETWORK = [
   conn("UDP", "192.168.1.24", 1900, "", 0, "", 3020, "svchost.exe"),
 ];
 
+function removal(kind, removedIds, failures, bytes, toRecycleBin) {
+  const removed = removedIds.length;
+  const skipped = failures.length;
+  const freedBytes = toRecycleBin ? 0 : bytes;
+  const recycledBytes = toRecycleBin ? bytes : 0;
+  const items = [{ id: kind, label: kind, freedBytes, recycledBytes, removed, skipped, toRecycleBin }];
+  HISTORY.unshift({ at: now(), kind, freedBytes, removed, skipped, items });
+  return { removed, failed: skipped, freedBytes, recycledBytes, failures, toRecycleBin, removedIds };
+}
+
 let HISTORY = [
   { at: now() - 6 * 86400, kind: "junk", freedBytes: 3.2 * GB, removed: 21840, skipped: 14,
-    items: [{ id: "chrome-cache", label: "Google Chrome cache", freedBytes: 1.9 * GB, removed: 17002, skipped: 3 },
-      { id: "user-temp", label: "Temporary files", freedBytes: 1.3 * GB, removed: 4838, skipped: 11 }] },
-  { at: now() - 19 * 86400, kind: "duplicates", freedBytes: 8.7 * GB, removed: 31, skipped: 0,
-    items: [{ id: "duplicates", label: "Duplicate files", freedBytes: 8.7 * GB, removed: 31, skipped: 0 }] },
+    items: [{ id: "chrome-cache", label: "Google Chrome cache", toRecycleBin: false, recycledBytes: 0, freedBytes: 1.9 * GB, removed: 17002, skipped: 3 },
+      { id: "user-temp", label: "Temporary files", toRecycleBin: false, recycledBytes: 0, freedBytes: 1.3 * GB, removed: 4838, skipped: 11 }] },
+  { at: now() - 19 * 86400, kind: "duplicates", freedBytes: 0, removed: 31, skipped: 0,
+    items: [{ id: "duplicates", label: "Duplicate files", toRecycleBin: true, recycledBytes: 8.7 * GB, freedBytes: 0, removed: 31, skipped: 0 }] },
   { at: now() - 41 * 86400, kind: "privacy", freedBytes: 2.1 * MB, removed: 204, skipped: 0,
-    items: [{ id: "recent-files", label: "Recent files list", freedBytes: 2.1 * MB, removed: 204, skipped: 0 }] },
+    items: [{ id: "recent-files", label: "Recent files list", toRecycleBin: false, recycledBytes: 0, freedBytes: 2.1 * MB, removed: 204, skipped: 0 }] },
 ];
 
 let elevated = false;
@@ -307,7 +316,7 @@ function listing(path) {
 // ── Commands ────────────────────────────────────────────────────────────────
 
 const commands = {
-  app_info: () => ({ version: "3.0.0", isElevated: elevated, homeDir: "C:\\Users\\craig" }),
+  app_info: () => ({ version: "3.0.0-beta.1", isElevated: elevated, homeDir: "C:\\Users\\craig" }),
   app_ready: () => null,
   set_theme: () => null,
   relaunch_as_admin: async () => { await sleep(400); elevated = true; location.reload(); },
@@ -344,7 +353,7 @@ const commands = {
     const items = chosen.map((c) => {
       const skipped = Math.round(c.itemCount * 0.004);
       const freed = Math.round(c.bytes * 0.97);
-      const result = { id: c.id, label: c.label, freedBytes: freed, removed: c.itemCount - skipped, skipped };
+      const result = { id: c.id, label: c.label, toRecycleBin: c.toRecycleBin, recycledBytes: c.toRecycleBin ? freed : 0, freedBytes: c.toRecycleBin ? 0 : freed, removed: c.itemCount - skipped, skipped };
       c.bytes -= freed; c.itemCount = skipped;
       return result;
     });
@@ -378,7 +387,7 @@ const commands = {
     await play("remove", ids.slice(0, 6).map(() => "Removing files"), 200);
     const gone = LARGE.filter((f) => ids.includes(f.id));
     LARGE = LARGE.filter((f) => !ids.includes(f.id));
-    return { removed: gone.length, failed: 0, freedBytes: gone.reduce((n, f) => n + f.bytes, 0), failures: [], toRecycleBin, removedIds: gone.map((f) => f.id) };
+    return removal("large", gone.map((f) => f.id), [], gone.reduce((n, f) => n + f.bytes, 0), toRecycleBin);
   },
 
   dup_scan: async ({ path, minBytes }) => {
@@ -388,12 +397,11 @@ const commands = {
   },
   dup_remove: async ({ ids, toRecycleBin }) => {
     await play("remove", ids.slice(0, 6).map(() => "Removing files"), 200);
-    let freed = 0;
-    for (const g of DUPS) for (const f of g.files) if (ids.includes(f.id)) freed += f.bytes;
     // One file is reported as locked, so the failure view can be checked.
     const failures = ids.length > 2 ? [{ path: "D:\\Old laptop\\Desktop\\backup-2026-03-01 (2).7z", reason: "In use by another program" }] : [];
     const removedIds = failures.length ? ids.slice(0, -1) : ids;
-    return { removed: removedIds.length, failed: failures.length, freedBytes: freed, failures, toRecycleBin, removedIds };
+    const bytes = DUPS.flatMap((g) => g.files).filter((f) => removedIds.includes(f.id)).reduce((n, f) => n + f.bytes, 0);
+    return removal("duplicates", removedIds, failures, bytes, toRecycleBin);
   },
 
   startup_list: async () => { await sleep(150); return STARTUP; },

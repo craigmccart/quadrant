@@ -4,37 +4,41 @@
 </picture>
 
 [![Licence](https://img.shields.io/github/license/craigmccart/quadrant?style=flat-square&label=licence&color=D2A85C)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-D2A85C?style=flat-square)](#prerequisites)
+[![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-D2A85C?style=flat-square)](#prerequisites)
 [![Built with](https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri%202-D2A85C?style=flat-square)](#tech-stack)
 
 **Honest PC care for Windows. One Health Check, four areas, no scare tactics.**
 
 Quadrant looks at your PC across four areas (Space, Privacy, Speed and Security), shows you exactly what it found, and only removes or changes something after you say so.
 
-> 100% local. No account, no telemetry, no upsell, no API keys. Nothing leaves your machine.
+> **3.0.0-beta.1 is in testing.** The first Windows download is pending safety checks. The screenshots use example data.
+>
+> Scans run locally. No account, telemetry, upsell or API keys.
 
 ![Quadrant Health Check, dark theme](assets/screenshot-dark.png)
 ![Quadrant Health Check, light theme](assets/screenshot-light.png)
 
 ## Why this exists
 
-Most PC cleaners earn their money by worrying you. They show a big red number, hide what they are about to delete, and nag you to upgrade. Some run with administrator rights and very little care about what they touch.
-
-Quadrant is the opposite: a small, open tool that tells you plainly what is on your PC, lets you look at every file before it goes, and treats deleting things as the risky operation it is.
+A PC cleaner needs to earn trust before it removes anything. Quadrant starts with a read-only check. You choose which findings to review, inspect the details and confirm any changes.
 
 ## How Quadrant is different
 
-- **It shows before it removes.** Every category can be opened to see the files inside. Nothing is cleared by a scan.
+- **It shows before it removes.** File previews show up to the 500 largest items per category. Windows lists and the Recycle Bin show totals. Cleaning applies to the entire selected category, including eligible files found when cleaning begins.
 - **No invented urgency.** The score is worked out from four plain measures. Red is only used when something is actually wrong.
 - **Security settings are read-only.** Quadrant reports on antivirus, firewall, drive encryption and the rest, then opens the right Windows page. It never changes them itself.
 - **Built to be safe when elevated.** See the safety model below.
-- **One portable file.** About 13 MB, no installer, no background service.
+- **One portable file.** No installer or background service.
 
 ## Features
 
 ### Health Check
 
-One pass over all four areas, with a score out of 100 and a dial that shows each area separately. It only reads. You then choose what to act on.
+Use **Run Health Check** to inspect Space, Privacy, Speed and Security. **Review findings** opens the highest-priority tool. Each row also opens its own tool. Review your selection before confirming a clean.
+
+The score is a guide. The dial hides the total if security settings could not be read. A high average cannot hide an individual protection problem. After a change, run a fresh check.
+
+**Recent activity** shows the last four receipts. Files moved to the Recycle Bin still occupy space. Only permanent removals contribute to the estimate of space freed.
 
 ### Clean
 
@@ -60,9 +64,9 @@ One pass over all four areas, with a score out of 100 and a dial that shows each
 
 Quadrant can ask a model running on your own PC to explain a junk scan in plain English and suggest an order to clear things in. It works with [Ollama](https://ollama.com), LM Studio, or anything else that offers the same local API. No account, no API key, no cost.
 
-- Quadrant will only talk to a model server on this PC (`127.0.0.1`). Any other address is refused in the Rust core, so a scan cannot be sent elsewhere.
-- The model only sees category names and sizes, never file names or paths.
-- It is off until you choose a model in Settings. Without one, no request is made.
+- Turn on **Use a local model** in Settings. Choose **Check** to query the local server, then select a model yourself.
+- **Ask local model** in Junk Cleaner sends category names, sizes, counts and ratings. It excludes file names and paths.
+- The Rust core permits only loopback addresses, with redirects and proxies disabled. Choose a trusted local service. Quadrant cannot control what that separate program does.
 
 ## Safety model
 
@@ -71,29 +75,23 @@ Deleting files with administrator rights is where cleaners do damage, so the rul
 - The interface can only ask for things by id, never by file path. Ids are checked in the Rust core against a fixed allowlist of categories or the scan it just ran.
 - Deleting never follows junctions or symlinks, and never removes a category's root folder.
 - Windows system locations are protected and cannot be removed through Duplicates or Large Files.
-- Files that changed since the scan are skipped. Locked files are counted as skipped, not forced.
+- Large Files and Duplicates skip files whose size or modified time has changed since the scan. Locked files are counted as skipped, not forced.
 - The web view has a strict Content Security Policy, no Tauri plugins, and builds every element from text, never from HTML strings, because file and program names are untrusted.
 - Release builds ignore the WebView2 override environment variables.
 
 ## Status
 
-Version 3.0.0 is a full rebuild in Rust. The old Python app (2.1) is preserved at the git tag `python-2.1` and is no longer built.
+The beta targets **Windows 11 x64** with WebView2. Windows 10 compatibility is unverified. Scheduled Tasks needs Windows in English. Version 2.1 of the old WinScan app is archived at the `python-2.1` tag.
 
-Checked so far on one Windows 11 PC: Health Check, the Junk Cleaner scan, Startup, Security, duplicate and large file removal on test files, and local model advice through Ollama. Not yet checked: a full junk or privacy clean on a real machine, and running as administrator. Scheduled Tasks currently needs Windows in English. Treat it as a beta.
+The [release checklist](tools/sandbox/RELEASE.md) tracks outstanding Windows Sandbox and first-time user tests. Previous Windows 11 checks do not establish safety for this build. Use a disposable environment for clean-up and administrator testing.
 
 ## Download and check
 
-Get Quadrant from the [Releases page](https://github.com/craigmccart/quadrant/releases). Download both `Quadrant.exe` and `Quadrant.exe.sha256`. It is one portable file with no installer: put it in any folder and run it.
-
-It needs the WebView2 runtime, which comes with Windows 11 and current Windows 10.
-
-Each release is built on GitHub Actions from this repository. It comes with a checksum file and a build attestation, so you can check your copy is the one this repository built.
+When published, the [Releases page](https://github.com/craigmccart/quadrant/releases) will list the portable `Quadrant.exe` and `Quadrant.exe.sha256`. Download both from the same release. There is no automatic updater.
 
 ### Windows SmartScreen
 
-`Quadrant.exe` is not code-signed, and a new download has no reputation with Microsoft yet. So the first time you run it, Windows SmartScreen may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
-
-SmartScreen cannot tell you where an unsigned file came from. The two checks below can, so it is worth running them first.
+The beta is unsigned. Windows may warn when you open it. Check both the hash and build provenance before running it. Stop if the checks fail or the origin is unclear. These checks establish integrity and origin. They cannot establish that a program is safe.
 
 ### Check the checksum
 
@@ -127,8 +125,8 @@ Prefer to build it yourself? See [Quick Start](#quick-start).
 
 ## Prerequisites
 
-- **Windows 10 or 11** with the WebView2 runtime (included with Windows 11 and current Windows 10)
-- **Rust** to build from source - [rustup.rs](https://rustup.rs)
+- Windows 11 x64 with WebView2
+- [Rust for MSVC](https://rustup.rs) and [Microsoft C++ Build Tools](https://v2.tauri.app/start/prerequisites/) with Desktop development with C++ and a Windows SDK. CI uses Rust 1.96.1.
 
 ## Quick Start
 
@@ -140,7 +138,7 @@ run.bat
 build.bat
 ```
 
-For a full clean of system folders, right-click the EXE and choose **Run as administrator**, or use the button inside the app.
+Start with standard rights. Administrator mode applies to the whole app. Check elevated operations only in an isolated test environment during beta preparation.
 
 ## Project Structure
 
@@ -156,17 +154,13 @@ quadrant/
 
 ## Testing
 
-97 unit tests cover the core, including every deletion rule. They use temporary folders and scratch registry keys only, never real system locations:
+Run the core suite with `cargo test -p quadrant-core --locked`. Two tests that would touch the real Recycle Bin are excluded by default.
 
-```bat
-cargo test -p quadrant-core
-```
-
-To preview the interface on mock data without building the app, serve the `ui/` folder and open it in a browser.
+With Python, Playwright and Microsoft Edge available, `python tools/check-ui.py` exercises the browser preview with mock data. See [Contributing](CONTRIBUTING.md) for the other checks.
 
 ## Tech Stack
 
-Rust, Tauri 2, WebView2, plain HTML/CSS/JavaScript. Typefaces: Fraunces, Schibsted Grotesk and IBM Plex Mono (SIL Open Font Licence). Icons: Lucide (ISC).
+Rust, Tauri 2, WebView2, plain HTML/CSS/JavaScript. Typefaces: Fraunces, Schibsted Grotesk and IBM Plex Mono (SIL Open Font Licence). Icons from [Lucide and Feather](ui/img/LICENSE-Lucide.txt) under ISC and MIT. See **Settings → Licences and notices** for the bundled notices.
 
 ## Licence
 

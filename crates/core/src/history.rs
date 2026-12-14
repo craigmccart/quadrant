@@ -27,7 +27,13 @@ fn read_entries(path: &PathBuf) -> Vec<HistoryEntry> {
 fn summarise(mut entries: Vec<HistoryEntry>) -> History {
     entries.sort_by_key(|e| Reverse(e.at));
     History {
-        total_freed_bytes: entries.iter().map(|e| e.freed_bytes).sum(),
+        // Old receipts did not separate recycled files from deleted ones.
+        // Keep them readable, but exclude ambiguous sizes from the total.
+        total_freed_bytes: entries
+            .iter()
+            .filter(|e| e.items.iter().all(|i| i.to_recycle_bin.is_some()))
+            .map(|e| e.freed_bytes)
+            .sum(),
         total_removed: entries.iter().map(|e| e.removed).sum(),
         entries,
     }
@@ -56,9 +62,9 @@ pub fn append(entry: HistoryEntry) {
     }
 }
 
-/// Record a junk or privacy clean. Cleans that removed nothing are not kept.
+/// Record a junk or privacy clean. Keep skipped items even when nothing was removed.
 pub fn record_clean(kind: &str, report: &CleanReport) {
-    if report.removed == 0 {
+    if report.removed == 0 && report.skipped == 0 {
         return;
     }
     append(HistoryEntry {
@@ -70,7 +76,7 @@ pub fn record_clean(kind: &str, report: &CleanReport) {
         items: report
             .items
             .iter()
-            .filter(|i| i.removed > 0)
+            .filter(|i| i.removed > 0 || i.skipped > 0)
             .cloned()
             .collect(),
     });
@@ -78,7 +84,7 @@ pub fn record_clean(kind: &str, report: &CleanReport) {
 
 /// Record files removed from Large Files or Duplicates.
 pub fn record_removal(kind: &str, label: &str, report: &RemoveReport) {
-    if report.removed == 0 {
+    if report.removed == 0 && report.failed == 0 {
         return;
     }
     append(HistoryEntry {
@@ -91,6 +97,8 @@ pub fn record_removal(kind: &str, label: &str, report: &RemoveReport) {
             id: kind.to_string(),
             label: label.to_string(),
             freed_bytes: report.freed_bytes,
+            to_recycle_bin: Some(report.to_recycle_bin),
+            recycled_bytes: report.recycled_bytes,
             removed: report.removed,
             skipped: report.failed,
         }],
@@ -121,6 +129,16 @@ mod tests {
         );
         assert_eq!(h.total_freed_bytes, 600);
         assert_eq!(h.total_removed, 3);
+    }
+
+    #[test]
+    fn legacy_receipts_remain_readable_without_guessing_the_destination() {
+        let old = r#"[{"at":1,"kind":"large","freedBytes":12,"removed":1,"skipped":0,
+          "items":[{"id":"large","label":"Files","removed":1,"skipped":0,"freedBytes":12}]}]"#;
+        let history = summarise(serde_json::from_str(old).unwrap());
+        assert_eq!(history.total_removed, 1);
+        assert_eq!(history.total_freed_bytes, 0);
+        assert_eq!(history.entries[0].items[0].to_recycle_bin, None);
     }
 
     #[test]

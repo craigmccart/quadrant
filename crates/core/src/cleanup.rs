@@ -1236,6 +1236,18 @@ fn validate(area: Area, ids: &[String]) -> Result<Vec<&'static Def>> {
     Ok(defs)
 }
 
+fn receipt_item(def: &Def, counts: Counts) -> CleanItemResult {
+    CleanItemResult {
+        id: def.id.to_string(),
+        label: def.label.to_string(),
+        to_recycle_bin: Some(def.to_recycle_bin),
+        recycled_bytes: if def.to_recycle_bin { counts.freed } else { 0 },
+        freed_bytes: if def.to_recycle_bin { 0 } else { counts.freed },
+        removed: counts.removed,
+        skipped: counts.skipped,
+    }
+}
+
 /// Remove what the given categories hold and return the receipt.
 ///
 /// Every id must belong to `area`, otherwise the whole call is refused with
@@ -1270,13 +1282,7 @@ pub fn clean(area: Area, ids: &[String], opts: CleanOptions, ctx: &Ctx) -> Resul
                 }
             }
         }
-        items.push(CleanItemResult {
-            id: def.id.to_string(),
-            label: def.label.to_string(),
-            freed_bytes: counts.freed,
-            removed: counts.removed,
-            skipped: counts.skipped,
-        });
+        items.push(receipt_item(def, counts));
         if stopped {
             break;
         }
@@ -1311,6 +1317,23 @@ mod tests {
             min_age_secs,
             min_bytes: 0,
             recycle: false,
+        }
+    }
+
+    #[test]
+    fn receipts_only_count_permanent_deletions_as_space_freed() {
+        for (id, freed, moved) in [("old-downloads", 0, 50), ("recycle-bin", 50, 0)] {
+            let item = receipt_item(
+                find_def(id).unwrap(),
+                Counts {
+                    removed: 1,
+                    freed: 50,
+                    skipped: 2,
+                },
+            );
+            assert_eq!((item.freed_bytes, item.recycled_bytes), (freed, moved));
+            assert_eq!(item.to_recycle_bin, Some(moved > 0));
+            assert_eq!(item.skipped, 2);
         }
     }
 

@@ -1,7 +1,7 @@
 // The health dial: one ring made of four arcs (Space, Privacy, Speed,
 // Security), each filled from its own score. Quadrant's signature piece.
 
-import { h, s, prefersReducedMotion } from "./dom.js";
+import { h, icon, s, prefersReducedMotion } from "./dom.js";
 import * as fmt from "./format.js";
 
 const SIZE = 240;
@@ -75,12 +75,11 @@ export function createDial(onHover) {
     idle() {
       cancelAnimationFrame(countTimer);
       el.dataset.state = "idle";
-      number.textContent = "–";
-      label.textContent = "Not checked yet";
+      number.replaceChildren(icon("health"));
+      label.textContent = "Ready";
       for (const id of ORDER) {
-        arcs[id].value.setAttribute("stroke-dashoffset", 100);
-        // An empty arc with round ends would still draw a dot, so hide it.
-        arcs[id].value.style.opacity = "0";
+        arcs[id].value.setAttribute("stroke-dashoffset", 0);
+        arcs[id].value.style.opacity = "1";
         arcs[id].group.removeAttribute("data-status");
       }
     },
@@ -97,12 +96,15 @@ export function createDial(onHover) {
       }
     },
 
-    /** Show a result. `stale` dims it (a result from a previous run). */
-    result(report, stale = false) {
-      el.dataset.state = stale ? "stale" : "result";
-      label.textContent = fmt.statusWord(report.status);
+    /** Withhold the numeric verdict when coverage is incomplete. */
+    result(report, incomplete = false) {
+      el.dataset.state = "result";
+      label.textContent = incomplete ? "Incomplete" : fmt.statusWord(report.status);
       label.dataset.status = report.status;
-      countTo(report.score);
+      if (incomplete) {
+        cancelAnimationFrame(countTimer);
+        number.textContent = "–";
+      } else countTo(report.score);
       report.pillars.forEach((pillar, i) => {
         const arc = arcs[pillar.id];
         if (!arc) return;

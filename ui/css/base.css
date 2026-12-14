@@ -314,15 +314,6 @@ td,
   border-color: var(--border-strong);
 }
 
-.version {
-  margin-top: var(--s2);
-  padding: 0 var(--s3);
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.75rem;
-  color: var(--fg-subtle);
-}
-
 /* ── Page area ──────────────────────────────────────────────────────────── */
 
 .main {

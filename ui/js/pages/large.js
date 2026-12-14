@@ -152,7 +152,7 @@ function mount(root) {
         const gone = new Set(report.removedIds);
         scan.files = scan.files.filter((f) => !gone.has(f.id));
         scan.totalCount -= report.removed;
-        scan.totalBytes -= report.freedBytes;
+        scan.totalBytes -= report.freedBytes + report.recycledBytes;
         for (const id of gone) selected.delete(id);
       }
     } catch (err) {

@@ -25,6 +25,7 @@ use crate::model::{RemoveFailure, RemoveReport};
 use crate::util::expand_env;
 use crate::Ctx;
 
+mod recycle;
 pub(crate) mod walk;
 
 // ── File attributes ──────────────────────────────────────────────────────────
@@ -185,7 +186,7 @@ pub(crate) enum DeleteError {
     Io(io::Error),
     /// The check refused it. The text is shown to the user.
     Refused(&'static str),
-    /// The shell would not move it to the Recycle Bin, and it is still there.
+    /// The shell did not confirm the move to the Recycle Bin.
     Shell(String),
 }
 
@@ -194,7 +195,7 @@ impl DeleteError {
         match self {
             DeleteError::Refused(r) => (*r).to_string(),
             DeleteError::Io(e) => io_reason(e),
-            DeleteError::Shell(e) => format!("Could not move it to the Recycle Bin ({e})"),
+            DeleteError::Shell(e) => format!("Move to the Recycle Bin unconfirmed ({e})"),
         }
     }
 }
@@ -424,15 +425,12 @@ where
     if !shell_safe(&real) {
         return Err(DeleteError::Refused(ODD_NAME));
     }
-    let result = trash::delete(&real);
+    let result = recycle::move_to_bin(&real);
     drop(handle);
-    match result {
-        Ok(()) => Ok(info),
-        // The shell can report a problem after the file has gone, so the
-        // receipt goes by what is really on disk.
-        Err(_) if std::fs::symlink_metadata(&real).is_err() => Ok(info),
-        Err(e) => Err(DeleteError::Shell(e.to_string())),
-    }
+    // A missing source alone cannot prove the destination.
+    result
+        .map(|()| info)
+        .map_err(|err| DeleteError::Shell(err.to_string()))
 }
 
 /// `\\?\C:\x` as `C:\x` and `\\?\UNC\server\share` as `\\server\share`: the
@@ -504,6 +502,7 @@ pub fn remove_files(targets: &[RemoveTarget], to_recycle_bin: bool, ctx: &Ctx) -
         removed: 0,
         failed: 0,
         freed_bytes: 0,
+        recycled_bytes: 0,
         failures: Vec::new(),
         to_recycle_bin,
         removed_ids: Vec::new(),
@@ -523,7 +522,11 @@ pub fn remove_files(targets: &[RemoveTarget], to_recycle_bin: bool, ctx: &Ctx) -
         match remove_one(t, to_recycle_bin, &protector) {
             Ok(()) => {
                 report.removed += 1;
-                report.freed_bytes += t.bytes;
+                if to_recycle_bin {
+                    report.recycled_bytes += t.bytes;
+                } else {
+                    report.freed_bytes += t.bytes;
+                }
                 report.removed_ids.push(t.id);
             }
             Err(reason) => {
@@ -805,6 +808,8 @@ mod tests {
         let report = remove_files(&[target(1, &f)], true, &Ctx::none());
         assert_eq!(report.removed, 1, "{:?}", report.failures);
         assert!(!f.exists());
+        assert_eq!(report.recycled_bytes, 10);
+        assert_eq!(report.freed_bytes, 0);
     }
 
     #[test]

@@ -6,6 +6,10 @@ __pycache__/
 build/
 dist/
 
+# Local preview and instruction backups
+.shot.png
+CLAUDE.md.pre-consolidation.bak
+
 # Secrets: the old Python app kept a Gemini API key here in plain text; never commit it
 .winscan_key
 

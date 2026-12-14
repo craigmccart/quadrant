@@ -1,6 +1,6 @@
 # Quadrant threat model
 
-Last reviewed: December 2026, against version 3.0.0. Line numbers are left out on purpose because they move; each mitigation names the file and the function or test to look for.
+Last reviewed: December 2026, against version 3.0.0-beta.1. Line numbers are left out on purpose because they move; each mitigation names the file and the function or test to look for.
 
 ## What Quadrant is
 
@@ -76,11 +76,15 @@ Severity: medium.
 
 Mitigation in the code: `shell_safe` in `fsops.rs` refuses names the Windows shell would read differently (a trailing dot or space, device names such as `CON` or `NUL`, `.` and `..`). Test: `names_the_shell_would_misread_are_not_recycled`.
 
+Large Files, Duplicates and Large old downloads keep the checked handle open while the shell works. The shell operation requests recycling, refuses a pre-delete callback that lacks the recycle flag, and requires a newly created bin item before reporting a successful move. No second permanent deletion is attempted. This still needs verification in Windows Sandbox. A trailing-dot name can fail the earlier metadata check and appear as changed since the scan.
+
 ### T6. A planted per-user uninstaller runs as administrator
 
 Severity: high.
 
 Mitigation in the code: when Quadrant is elevated, uninstallers registered under HKCU (which any standard user can write) are refused (`may_launch` in `programs.rs`). Test: `per_user_uninstallers_never_run_elevated`.
+
+An unknown elevation state is treated as elevated. Windows helpers use full paths from the Windows or System directory. Uninstall commands must resolve to an existing program, with ambiguous or unexpanded variable paths refused. User-controlled associations are restricted when elevated.
 
 ### T7. A startup or task toggle is used to run something
 
@@ -111,7 +115,7 @@ Mitigations in the code:
 - `local_endpoint` in `crates/core/src/ai.rs` accepts only `http://127.0.0.1`, `http://localhost` or `http://[::1]` with an optional port. `localhost` is rewritten to `127.0.0.1`, so no name lookup happens.
 - The HTTP client has redirects and proxies turned off.
 - The prompt carries only category names, sizes, counts and ratings. Path-like words and the user, computer and domain names are scrubbed. Test: `prompt_carries_categories_only`.
-- Nothing is sent until the user picks a model in Settings.
+- Opening Settings sends nothing. After opt-in, Check lists models on the chosen local server. Advice requires a separate model selection and user request. These UI choices are separate from the loopback restriction enforced by Rust.
 - `ai.rs` is the only code that makes a network request. There is no telemetry and no update check.
 
 ### T10. Model replies inject content into the page
@@ -122,18 +126,11 @@ Mitigation in the code: the reply is shown as text through `h()`, like everythin
 
 ## Residual risks
 
-These are real and not yet fixed. They are listed so users and contributors can judge them.
-
-1. **Unsigned binary.** `build.bat` does not sign `Quadrant.exe`. Windows SmartScreen will warn on first run, and users cannot check the file came from this project except by building it themselves.
-2. **No auto-update.** Security fixes only reach users who download a new copy.
-3. **Helper programs found by name.** `schtasks.exe`, `powershell.exe` and `explorer.exe` are started by bare name (`tasks.rs`, `security.rs`, `shell.rs`), and `msiexec.exe` likewise in `programs.rs`. Windows looks in the EXE's own folder first. A file with one of those names placed next to a portable `Quadrant.exe` (for example in Downloads) would run with Quadrant's rights, including administrator. Fix: start them by full path from the System folder.
-4. **Unquoted uninstall commands.** A machine-wide `UninstallString` with spaces and no quotes is passed to `CreateProcessW` with no program name (`programs.rs`), so Windows may try `C:\Program.exe` first. Writing that entry, or that file, already needs administrator rights, so the extra risk is small.
-5. **English-only scheduled tasks.** `tasks.rs` reads the output of `schtasks` by its English column names. On Windows in another language the page is likely to show an error or wrong states.
-6. **One cleaner category recycles by path.** "Large old downloads" in `cleanup.rs` sends files to the Recycle Bin by path, not through a held handle, and without the `shell_safe` check. It re-checks the file and its real folder just before, but a fast swap could still race it.
-7. **"Changed since the scan" is size and modified time only.** A file replaced by another of the same size within the same second would not be noticed. File ids are not compared.
-8. **Recycling may become a permanent delete.** If the Recycle Bin cannot hold a file, the shell call used by the `trash` crate may delete it outright with no prompt. This is inferred from its flags and has not been tested.
-9. **Protected locations come from environment variables.** The protected roots and the junk folders are worked out from variables such as `%SystemRoot%` (`fsops.rs`, `util.rs`). They are read from the user's own environment.
-10. **The admin check fails open.** If Windows cannot answer whether the process is elevated, `is_elevated` in `elevation.rs` says no. That would let an HKCU uninstaller run (T6) in the rare case the check fails while elevated.
-11. **The whole command list is reachable from page script.** `withGlobalTauri` is on, so any script that did get into the page could call every command. T8 is what stands in the way.
-12. **Running elevated is broad.** Elevation is for the whole app, not per action. Every scan and inspection runs with full rights once the user restarts as administrator.
-13. **Not yet checked on a real machine:** a full junk or privacy clean, and running as administrator (see the Status section of `README.md`).
+- **Unsigned binary.** SmartScreen may warn. Published downloads should be checked against their SHA-256 and GitHub build attestation.
+- **No automatic updates.** Users need to download a new version for fixes.
+- **Language support.** Scheduled Tasks relies on English field names in Windows output.
+- **Changed files.** Large Files and Duplicates compare size and modified time. These do not establish file identity. Category cleaning lists eligible items again when it starts.
+- **Recycle Bin.** A shell callback is evidence of the reported operation. Check actual recovery, including disabled and undersized bins, using the [Sandbox kit](tools/sandbox/CHECKLIST.md). Missing confirmation is reported separately from success.
+- **Environment variables.** Some protected roots and cleaning targets are derived from the process environment.
+- **Web view.** Page scripts can call all exposed commands. The core checks ids and paths independently of the UI.
+- **Elevation.** Administrator mode applies to the whole process. Full standard and elevated passes remain outstanding for this beta.

@@ -17,12 +17,13 @@
 
 import { writeFileSync } from "node:fs";
 
+const singleLine = (value) => String(value).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ");
 const PORT = process.env.QUADRANT_CDP_PORT || "9223";
 
 const targets = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
 const page = targets.find((t) => t.type === "page");
 if (!page) {
-  console.error("No Quadrant page found on port " + PORT);
+  console.error("No Quadrant page found on port " + singleLine(PORT));
   process.exit(1);
 }
 
@@ -88,9 +89,19 @@ try {
       console.log(typeof value === "string" ? value : JSON.stringify(value, null, 2));
     } else if (step === "click") {
       const selector = args[++i];
-      const ok = await evaluate(
-        `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; el.scrollIntoView({block: "center"}); el.click(); return true; })()`
-      );
+      const { result: doc } = await send("Runtime.evaluate", { expression: "document" });
+      let ok;
+      try {
+        const { result } = await send("Runtime.callFunctionOn", {
+          objectId: doc.objectId,
+          functionDeclaration: "function (selector) { const el = this.querySelector(selector); if (!el) return false; el.scrollIntoView({block: 'center'}); el.click(); return true; }",
+          arguments: [{ value: selector }],
+          returnByValue: true,
+        });
+        ok = result.value;
+      } finally {
+        await send("Runtime.releaseObject", { objectId: doc.objectId });
+      }
       if (!ok) throw new Error("Nothing matches " + selector);
     } else if (step === "wait") {
       await sleep(Number(args[++i]));
@@ -113,17 +124,17 @@ try {
       const file = args[++i];
       const { data } = await send("Page.captureScreenshot", { format: "png" });
       writeFileSync(file, Buffer.from(data, "base64"));
-      console.log("saved " + file);
+      console.log("saved " + singleLine(file));
     } else if (step === "console") {
-      console.log(consoleErrors.length ? consoleErrors.join("\n") : "no console errors");
+      console.log(consoleErrors.length ? consoleErrors.map(singleLine).join("\n") : "no console errors");
     } else {
       throw new Error("Unknown step " + step);
     }
   }
 } catch (e) {
   failed = true;
-  console.error("FAILED: " + e.message);
-  if (consoleErrors.length) console.error(consoleErrors.join("\n"));
+  console.error("FAILED: " + singleLine(e.message));
+  if (consoleErrors.length) console.error(consoleErrors.map(singleLine).join("\n"));
 }
 ws.close();
 process.exit(failed ? 1 : 0);

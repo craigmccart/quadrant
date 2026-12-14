@@ -5,7 +5,7 @@
 [graph]
 # No target filter on purpose: every crate in Cargo.lock is checked,
 # including Linux and macOS dependencies of Tauri that this Windows-only app
-# never builds. Anything waived for that reason is listed by id below.
+# never builds. No advisory exceptions are needed.
 all-features = false
 no-default-features = false
 
@@ -18,15 +18,10 @@ no-default-features = false
 unmaintained = "workspace"
 unsound = "all"
 yanked = "deny"
-ignore = [
-    # glib (GHSA-wrw7-89jp-8q8g): unsound VariantStrIter. glib only comes in
-    # through Tauri's Linux GTK backend. It is in Cargo.lock but never built
-    # for this Windows-only app. Remove this when Tauri moves to glib 0.20+.
-    { id = "RUSTSEC-2024-0429", reason = "Linux-only transitive dependency (Tauri GTK backend); never compiled for this Windows-only app" },
-]
+ignore = []
 
 [licenses]
-# Quadrant itself is MIT. Bundled fonts (SIL OFL 1.1) and icons (ISC) live in
+# Quadrant itself is MIT. Bundled fonts (SIL OFL 1.1) and icons (ISC and MIT) live in
 # ui/ and are not crates, so cargo-deny does not see them.
 #
 # Everything here is permissive except MPL-2.0, which is file-level copyleft:
