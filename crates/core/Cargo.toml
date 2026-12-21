@@ -19,7 +19,7 @@ sysinfo = "0.40"
 ureq = { version = "3", features = ["json"] }
 
 [dependencies.windows]
-version = "0.62"
+version = "0.101"
 features = [
     "Win32_Foundation",
     "Win32_Security",
