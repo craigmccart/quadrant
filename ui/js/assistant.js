@@ -129,7 +129,7 @@ function reviewFor(answer, text) {
   if(page==="disk") params.drive=answer.target;
   if(page==="security") params.checkId=answer.target;
   if(page==="junk"||page==="privacy") params.categoryId=answer.target;
-  if(page==="system") params.focus="diagnose";
+  if(page==="system") Object.assign(params,{focus:"diagnose", process:answer.target, resource:answer.topic});
   if(page==="settings") params.focus="model";
   if(page==="programs"||page==="tasks"||page==="network") params.question=text;
   if (scan && (page==="large"||page==="duplicates")) {

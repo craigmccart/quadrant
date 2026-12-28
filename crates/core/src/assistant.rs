@@ -490,9 +490,21 @@ pub fn respond(
     }
     let prior = q.previous.filter(|t| !matches!(t, Help | Confirm));
     let follow = followup(&s) && prior.is_some();
+    let next = matches!(
+        s.as_str(),
+        "what else"
+            | "what next"
+            | "whats next"
+            | "what s next"
+            | "what should i review next"
+            | "and next"
+            | "next"
+    );
     let topic = if blocked {
         fixed.unwrap_or(Help)
-    } else if follow && fixed.is_none() {
+    } else if next && !matches!(prior, Some(Memory | Cpu)) {
+        Health
+    } else if next || (follow && fixed.is_none()) {
         prior.unwrap_or(Help)
     } else if has(
         &s,
@@ -525,11 +537,15 @@ pub fn respond(
     } else {
         fixed.unwrap_or(Help)
     };
-    let continuation = follow && Some(topic) == prior && fixed.is_none();
+    let continuation = follow && Some(topic) == prior && (fixed.is_none() || next);
     // An id from a previous answer may only narrow a read-only lookup
     // against the current evidence. It is never a model input or a command.
     let target = q.previous_target.as_deref().filter(|_| continuation);
-    let mut a = answer_for(topic, &s, data, target);
+    let mut a = if next && topic == Health {
+        next_finding(data, prior)
+    } else {
+        answer_for(topic, &s, data, target)
+    };
     a.continuation = continuation;
     if continuation {
         if has(&s, &["undo", "revert", "recover", "restore", "back"]) {
@@ -587,6 +603,78 @@ fn severity(status: Status) -> u8 {
     }
 }
 
+fn finding_topic(page: &str) -> Topic {
+    match page {
+        "junk" => Junk,
+        "disk" => Disk,
+        "system" => System,
+        "startup" => Startup,
+        "security" => Security,
+        "privacy" => Privacy,
+        _ => Help,
+    }
+}
+
+fn next_finding(data: &Evidence, previous: Option<Topic>) -> Answer {
+    let Some(report) = &data.health else {
+        return explain(Health, "", data);
+    };
+    let mut findings: Vec<_> = report
+        .pillars
+        .iter()
+        .filter(|p| p.status != Status::Good)
+        .collect();
+    findings.sort_by_key(|p| (severity(p.status), p.id != "security"));
+    let index = findings
+        .iter()
+        .position(|p| Some(finding_topic(&p.page)) == previous)
+        .map_or(0, |i| i + 1);
+    if let Some(p) = findings.get(index) {
+        let mut a = explain(finding_topic(&p.page), "", data);
+        a.text = format!("{} is next. {}", p.label, a.text);
+        return a;
+    }
+    let mut a = explain(Score, "", data);
+    a.topic = Health;
+    a.text = "There are no further areas flagged by that Health Check.".into();
+    a.detail =
+        "You can review all the readings or run a fresh check if anything has changed.".into();
+    a
+}
+
+// Match only names actually present in this short measurement. A process
+// name is display data, never a command or an input to the local model.
+fn ranked_app<'a, T>(
+    apps: &'a [T],
+    question: &str,
+    previous: Option<&str>,
+    name: impl Fn(&T) -> &str,
+) -> Option<&'a T> {
+    let mut found = apps.iter().filter(|app| {
+        let label = name(app).trim_end_matches(".exe");
+        let normal = words(label);
+        normal.len() >= 3 && has(question, &[&normal])
+    });
+    if let Some(first) = found.next() {
+        return found.next().is_none().then_some(first);
+    }
+    let next = has(question, &["what else", "next"]);
+    if let Some(last) = previous {
+        let index = apps.iter().position(|p| name(p) == last)?;
+        if next {
+            return apps.get(index + 1);
+        }
+        if question.starts_with("what about ") {
+            return None;
+        }
+        return apps.get(index);
+    }
+    if next {
+        return None;
+    }
+    apps.first()
+}
+
 fn explain(topic: Topic, s: &str, data: &Evidence) -> Answer {
     answer_for(topic, s, data, None)
 }
@@ -617,15 +705,7 @@ fn answer_for(topic: Topic, s: &str, data: &Evidence, target: Option<&str>) -> A
                     return a;
                 }
                 if let Some(p) = r.pillars.iter().filter(|p| p.status != Status::Good).min_by_key(|p| (severity(p.status), p.id != "security")) {
-                    let next = match p.page.as_str() {
-                        "junk" => Junk,
-                        "disk" => Disk,
-                        "system" => System,
-                        "startup" => Startup,
-                        "security" => Security,
-                        "privacy" => Privacy,
-                        _ => Help,
-                    };
+                    let next = finding_topic(&p.page);
                     let mut result = explain(next, "", data);
                     result.text = format!("{} needs a look. {}", p.label, result.text);
                     return result;
@@ -669,8 +749,20 @@ fn answer_for(topic: Topic, s: &str, data: &Evidence, target: Option<&str>) -> A
                     _ => format!("Average CPU use was {cpu}. Memory use at the end was {memory}."),
                 };
                 a.detail = match topic {
-                    Memory => d.top_memory.first().map(|p| format!("{} had the largest measured working set ({}). Some memory may be shared.", p.name, fmt_bytes(p.memory_bytes))).unwrap_or_else(|| "I could not identify which app used the most memory.".into()),
-                    Cpu => d.top_cpu.first().map(|p| format!("{} averaged {:.1}% of the CPU. A short spike alone cannot explain a slowdown.", p.name, p.cpu_percent)).unwrap_or_else(|| "There is no reliable per-app reading. Try again during the slowdown.".into()),
+                    Memory => match ranked_app(&d.top_memory, s, target, |p| &p.name) {
+                        Some(p) => {
+                            a.target = Some(p.name.clone());
+                            format!("{} had {} in memory at the end of the check. Some of this may be shared.", p.name, fmt_bytes(p.memory_bytes))
+                        }
+                        None => "There is no matching app in the measured memory list. Run the check again while it is active.".into(),
+                    },
+                    Cpu => match ranked_app(&d.top_cpu, s, target, |p| &p.name) {
+                        Some(p) => {
+                            a.target = Some(p.name.clone());
+                            format!("{} averaged {:.1}% of the CPU. A short spike alone cannot explain a slowdown.", p.name, p.cpu_percent)
+                        }
+                        None => "There is no matching app in the measured CPU list. Run the check again while it is active.".into(),
+                    },
                     Activity => "This is activity across the drives. It cannot identify which app caused a delay.".into(),
                     _ if d.high_cpu_samples.is_some_and(|n| n >= 4) => "CPU use stayed high across several readings. Check the busiest apps in System and repeat the check.".into(),
                     _ => "A short reading cannot establish the cause. Compare the busiest apps while the slowdown is happening.".into(),
@@ -1045,6 +1137,38 @@ mod tests {
             assert_eq!(a.target.as_deref(), Some(id));
             assert!(!a.text.contains("Firewall"));
         }
+    }
+
+    #[test]
+    fn follow_ups_advance_through_findings_and_measured_apps() {
+        let mut d = data();
+        let report = d.health.as_mut().unwrap();
+        let mut space = report.pillars[0].clone();
+        space.id = "space".into();
+        space.page = "junk".into();
+        space.label = "Space".into();
+        report.pillars.push(space);
+        d.performance.as_mut().unwrap().top_memory.push(MemoryUser {
+            name: "Editor.exe".into(),
+            memory_bytes: 16_777_216,
+        });
+        let mut q = Question {
+            text: "What else?".into(),
+            previous: Some(Security),
+            previous_target: None,
+            use_model: false,
+        };
+        let answer = |q: &Question| respond(q, &d, &Ctx::none(), |_| unreachable!()).unwrap();
+        assert_eq!(answer(&q).page, Some("junk"));
+        q.previous = Some(Junk);
+        assert!(answer(&q).text.contains("no further"));
+        q.previous = Some(Memory);
+        q.previous_target = Some("Viewer".into());
+        assert_eq!(answer(&q).target.as_deref(), Some("Editor.exe"));
+        q.text = "What about Editor?".into();
+        assert!(answer(&q).detail.contains("16.0 MB"));
+        q.text = "What about Missing?".into();
+        assert!(answer(&q).target.is_none());
     }
 
     #[test]

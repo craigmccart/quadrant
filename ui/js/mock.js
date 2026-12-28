@@ -346,7 +346,7 @@ function previewAnswer({text, previous, previousTarget, useModel}) {
     title=item ? item.name+" is "+(item.enabled?"enabled":"disabled")+" for startup.":"Review apps that open at sign-in.";
     detail="Use the switch in Startup to change the next sign-in.";
   } else if(/ram\b|memory|slow|cpu|performance|system/.test(q)) {
-    page="system";topic="memory";at=measured?.scannedAt;
+    page="system";topic="memory";at=measured?.scannedAt;target=measured?.topMemory[0]?.name;
     title=measured?"Memory use was 89%.":"Run Check performance in System.";
     detail=measured?"Viewer.exe had the largest working set.":"Compare CPU, memory and disk activity.";
   } else if (/score|dial/.test(q) && checked) {

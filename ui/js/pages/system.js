@@ -1,5 +1,6 @@
 // System: what this PC is, and how hard it is working right now.
 
+import { reveal } from "../guided.js";
 import { api, onProgress } from "../api.js";
 import { h, fill } from "../dom.js";
 import * as fmt from "../format.js";
@@ -30,12 +31,12 @@ function observation(report) {
   return text;
 }
 
-function ranking(title, items, value) {
+function ranking(resource, title, items, value) {
   return h("section", null,
     h("h3", null, title),
     items.length
       ? h("dl", { class: "diagnostic-ranking" }, items.map((item) => [
-          h("dt", null, h("bdi", { class: "selectable" }, item.name)),
+          h("dt", { dataset: { resource } }, h("bdi", { class: "selectable" }, item.name)),
           h("dd", { class: "num" }, value(item)),
         ]))
       : h("p", { class: "muted" }, "No process readings to rank."));
@@ -54,8 +55,8 @@ function diagnosticDetails(report) {
       row("Disk reads", rate(report.diskReadBytesPerSec)),
       row("Disk writes", rate(report.diskWriteBytesPerSec))),
     h("div", { class: "diagnostic-lists" },
-      ranking("Highest average CPU use", report.topCpu, (item) => percent(item.cpuPercent)),
-      ranking("Most memory at the end", report.topMemory, (item) => fmt.bytes(item.memoryBytes))),
+      ranking("cpu", "Highest average CPU use", report.topCpu, (item) => percent(item.cpuPercent)),
+      ranking("memory", "Most memory at the end", report.topMemory, (item) => fmt.bytes(item.memoryBytes))),
     h("div", { class: "diagnostic-own" }, h("h3", null, "Quadrant’s main process"),
       h("dl", null, row("CPU", percent(report.quadrantCpuPercent)), row("Memory", ownMemory))),
     h("details", { class: "diagnostic-notes" },
@@ -154,7 +155,18 @@ function diagnosticPanel() {
     onShow(params) {
       const guided = params?.focus === "diagnose";
       el.classList.toggle("is-guided", guided);
+      for (const row of details.querySelectorAll(".guided-item")) row.classList.remove("guided-item");
       if (!guided) return;
+      if (params.process && !params.run) {
+        const row = [...details.querySelectorAll("dt[data-resource]")].find(
+          item => item.dataset.resource === params.resource && item.textContent === params.process
+        );
+        if (row) {
+          row.classList.add("guided-item");
+          reveal(row);
+          return;
+        }
+      }
       action.focus({ preventScroll: true });
       el.scrollIntoView({ block: "start" });
       if (params.run === true) run();

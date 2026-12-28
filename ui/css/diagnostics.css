@@ -88,3 +88,8 @@
   max-width: 75ch;
   margin-top: var(--s2);
 }
+
+.diagnostic-ranking dt.guided-item {
+  outline-offset: 2px;
+  background: var(--accent-soft);
+}

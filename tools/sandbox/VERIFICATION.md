@@ -6,7 +6,7 @@ These results describe the development branch. Keep the [release checklist](RELE
 
 ## Automated checks
 
-Rust tests use fixtures, including scratch files and registry keys. The local run skipped 11 machine-dependent tests and left two Recycle Bin tests ignored. The Windows CI job also runs the machine-dependent reads on its disposable runner. Neither run verifies recycling in the Windows shell.
+Rust tests use fixtures, including scratch files and registry keys. The local run passed 147 tests, skipped 11 machine-dependent tests and left two Recycle Bin tests ignored. The Windows CI job also runs the machine-dependent reads on its disposable runner. Neither run verifies recycling in the Windows shell.
 
 The browser scripts use Playwright and the Edge mock. They exercised 156 page layouts and eight assistant layouts, including both themes, the minimum window and larger text. The check for forced colours is separate. The following table records what was exercised in code or the mock, and what still needs a real Windows guest.
 
@@ -26,6 +26,10 @@ The browser scripts use Playwright and the Edge mock. They exercised 156 page la
 | System | Five intervals, rare spike, sustained load, unavailable readings and cancellation | Run the [timed counter comparison](DIAGNOSTICS.md) |
 | Settings | Appearance, cleaning preferences, notices, model controls and failed setup | Restart, elevation, persistence and clean machine model setup |
 | Ask Quadrant | Guided review without changes, follow-ups, stale results and inert confirmation replies | Final WebView2, network isolation, interrupted downloads and resource pressure |
+
+An additional local check rendered all 13 pages in WebView2 159.0.4402.78 at 940 × 600 and 1280 × 760 in both themes and three text sizes. It exercised Health Check, guidance to a startup entry, a performance check and a follow-up question. The hidden test host used the web interface with synthetic data and no desktop bridge. The packaged Tauri app still needs guest testing.
+
+Three local read-only runs of the release-mode core used fresh [file fixtures](COMPARISONS.md). Each found 521 files totalling 314 MiB, the correct five folder totals, both files at or above 100 MiB and two duplicate sets containing 5 MiB in extra copies. The one-byte near-match stayed outside the duplicate sets. All 521 files matched their reference contents after each run. No competitor was involved.
 
 Run `python tools/check-ui.py` and `python tools/check-assistant.py` from the repository root. The second command writes synthetic screenshots under `target`. For the local Rust subset use the following in an MSVC build environment.
 
