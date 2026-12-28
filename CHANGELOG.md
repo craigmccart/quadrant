@@ -12,18 +12,21 @@ First public beta candidate for Windows 11 x64. Quadrant is a portable Windows P
 
 ### Changed
 
-- Health Check now puts review first. Open any of four compact rows or go straight to the highest-priority finding. Storage and recent activity sit underneath.
+- Health Check shows why an area needs review. High memory opens System and a nearly full system drive opens Disk Map. The score explanation, storage and recent activity are available on the dashboard.
+- Large Files and Duplicates show every selection for review, including items hidden by a filter. Duplicate sets also show the retained copies.
 - Individual security findings override a reassuring average. Incomplete checks hide the overall score. Cleaning, file removal, startup changes and the temporary-file age setting invalidate the last result.
 - Recycled bytes are tracked separately from space freed. Previous receipts remain readable. Moves require a shell recycle request and confirmation of the item in the bin.
-- Local advice requires explicit opt-in, a server check and a model selection. Opening Settings makes no model request.
+- Optional Junk Cleaner advice requires explicit opt-in, a local server check and a model selection. Opening Settings contacts no server.
 - Bundled licence notices are available offline in Settings.
-
+- Portable builds link the MSVC runtime statically. Building from source now requires CMake and LLVM with libclang.
 - Rebuilt from scratch: a Rust core with a Tauri 2 shell, replacing the Python and CustomTkinter app (WinScan 2.1). The window is plain HTML, CSS and JavaScript in WebView2. The old app is kept at the tag `python-2.1` and is no longer built.
 - Renamed from WinScan to Quadrant, with a new look in dark and light themes and a new app icon.
-- AI advice now comes from a model running on your own PC (Ollama, LM Studio, or anything with the same local API) instead of Google Gemini. No account or API key is needed.
+- Questions and scan results stay on the PC. No account or API key is needed.
 
 ### Added
 
+- **Ask Quadrant** helps users understand scan results and open the relevant tool. An optional Qwen2.5 0.5B Instruct model classifies questions locally. The app supplies measured answers and built-in guidance without the model. Chat cannot approve a change.
+- **Check performance** samples CPU use and physical disk activity for about ten seconds. It shows memory at the end, process rankings and Quadrant's own usage. Users can stop or repeat the check.
 - **Health Check**: one read-only pass over all four areas, with a score out of 100 and a dial for each area.
 - **Junk Cleaner**: temporary files, Windows Update downloads, thumbnail cache, crash dumps, old logs, Prefetch data, the Recycle Bin, browser caches (Chrome, Edge, Brave, Firefox) and developer caches (NuGet, npm, pip). File previews show up to 500 items per category.
 - **Privacy**: recent files, jump lists, and File Explorer and Run box history.
@@ -41,14 +44,15 @@ First public beta candidate for Windows 11 x64. Quadrant is a portable Windows P
 
 ### Security
 
-- The interface asks for things by id, never by path, and the Rust core checks every id. Deleting never follows junctions or symlinks, never removes a category's root folder, checks size and modified time in Large Files and Duplicates, and skips locked files. Each rule has a test.
+- Rust checks removal IDs, protects category roots and skips locked files. Deletion never follows junctions or symlinks. Large Files and Duplicates check the scanned file identity and timestamps. Duplicates verifies the content of a retained copy before removal.
 - Recycling, including the "Large old downloads" category, checks the file through a handle it holds while recycling, and refuses names Windows would read differently (a trailing dot or space, device names such as `NUL`).
 - Windows programs Quadrant starts (schtasks, PowerShell, Explorer, msiexec, mmc and the UAC settings) are started by full path from the real System or Windows folder, so a file with the same name placed next to `Quadrant.exe` cannot run in their place.
 - Uninstall commands are read into a full program path. An unquoted path with spaces cannot be redirected to a planted `C:\Program.exe`, and a command that does not point to an existing file is refused, with a pointer to Installed apps in Windows Settings.
 - Per-user uninstallers are refused while Quadrant runs as administrator. If Windows cannot say whether Quadrant is elevated, its safety checks assume it is.
 - While Quadrant runs as administrator, or cannot tell, it does not open Windows pages through file associations a standard user could change. Task Scheduler and the UAC settings open directly. For other pages, such as Windows Settings and Windows Security, Quadrant names the page so you can open it yourself.
 - The scheduled task list is read as whole records, so text in one task's comment cannot show false details for another task or hide a task.
-- AI advice only talks to a model server on this PC (`127.0.0.1`), with redirects and proxies turned off.
+- The only external request is the optional model download. Rust checks the HTTPS destination, pinned revision, size and SHA-256. Setup, removal and inference require standard rights. Ordinary clean-up protects the model directory.
+- Junk Cleaner can separately use a loopback model server with redirects and proxies disabled.
 - The web view has a strict Content Security Policy and no Tauri plugins. Release builds ignore the WebView2 override environment variables.
 - Every pull request and every push to master runs formatting, lint, tests and a release build, plus gitleaks, cargo-deny (RustSec advisories, licences and sources), CodeQL and dependency review. Actions are pinned to commit SHAs with least-privilege permissions. The lockfile now includes glib 0.22.11 and removes the need for the Linux-only RUSTSEC-2024-0429 exception. Dependency review runs on pull requests.
 - Added a security policy with private reporting, a contributing guide, a code of conduct and a threat model.
@@ -60,10 +64,9 @@ This build is awaiting isolated Windows testing and first-time user review.
 
 - Windows 10 is unverified. Full junk and privacy cleans and elevation checks remain outstanding for this build.
 - Scheduled Tasks needs Windows in English.
-- Local model advice has only been tested with Ollama.
+- Model setup, offline answers and performance readings still need verification on the release build. The optional CPU model requires compatible hardware and sufficient free memory.
 - `Quadrant.exe` is not code-signed, so SmartScreen may warn the first time you run it.
 - There are no automatic updates. Fixes reach you only when you download a new copy.
-- "Changed since the scan" compares size and modified time only.
 - Disabled and undersized Recycle Bins require isolated Windows validation before publication.
 - Running as administrator applies to the whole app, not to single actions.
 

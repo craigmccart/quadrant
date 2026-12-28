@@ -26,7 +26,8 @@ Quadrant deletes files and changes system settings, often with administrator rig
 - Anything that makes Quadrant delete, recycle or change something the user did not choose. That includes following a junction or symlink out of a folder, removing a category's root folder, or touching a protected Windows location.
 - Anything that escapes the id and allowlist model: getting the interface to act on a path, registry key, task or program that did not come from the core's own allowlist or scan.
 - Anything that lets a standard user or a file on disk gain privilege when Quadrant runs elevated. For example, getting it to run a program of your choosing as administrator.
-- Anything that sends data off the machine. The only network call Quadrant makes is to a loopback model server, and only when the user has turned AI advice on.
+- Anything that sends questions, scan results or local identifiers off the PC. Report an unexpected model download, a download from an unapproved destination or any way to replace the verified model.
+- Any way for model output or a chat reply to approve a change, bypass review, act on an obsolete result or run the built-in model as administrator.
 - Script or markup injection into the web view through file names, program names or other text read from the PC.
 
 ## Out of scope
@@ -38,16 +39,18 @@ Quadrant deletes files and changes system settings, often with administrator rig
 
 ## How Quadrant is built to be safe
 
-The details, with the file each rule lives in, are in [threat-model.md](threat-model.md). In short:
+See the [threat model](threat-model.md) for the implementation and remaining risks.
 
-- **Ids, not paths.** The interface asks for things by id. The Rust core checks every id against a fixed category allowlist, a fresh listing, or the scan it is holding.
+- **Checked selections.** The Rust core checks file removal IDs against approved categories or the current scan. Startup and program changes require a fresh listing.
 - **Careful deleting.** Files are opened without following reparse points and checked through the same handle that deletes them. Category roots are never removed. Locked files are skipped, not forced. Each rule has a unit test.
-- **Protected locations.** Windows, Program Files, ProgramData, drive roots and system files cannot be removed through Duplicates or Large Files.
+- **Protected locations.** Duplicates and Large Files protect Windows, Program Files, ProgramData, drive roots and system files. Clean-up and removal also protect the model folder, including partial downloads.
 - **Read-only security checks.** The Security page only reports and opens the right Windows page. It never changes a setting.
-- **Local AI only.** The model server address must be a loopback address. Redirects and proxies are off. The model receives category names, sizes, counts and ratings. File names and paths are excluded.
+- **Ask Quadrant.** The optional CPU model classifies questions locally. The app supplies the measured answers and review destinations. Chat cannot approve actions. Download, removal and inference require standard rights.
+- **Optional download.** Choosing **Download model** requests a fixed Qwen2.5 Instruct file over HTTPS. Rust enforces the source, allowed delivery hosts, byte count and SHA-256. The download request carries no question or scan data. The host can see ordinary request information such as the source IP address.
+- **Optional Junk Cleaner server.** A separate opt-in feature sends category names, sizes, counts and ratings to a loopback address. Redirects and proxies are disabled. Choose a trusted service because Quadrant cannot control that program's network use.
 - **A locked-down web view.** A strict Content Security Policy, no Tauri plugins, and every element built from text, never from HTML strings.
-- **No network otherwise.** No telemetry, no update check, no account.
+- **No other application requests.** There is no telemetry, update check or account.
 
 ## Contributing safely
 
-If your change touches deleting, the command list in `src-tauri/src/commands.rs`, elevation or the AI endpoint check, say so in the pull request and include a test. See [CONTRIBUTING.md](CONTRIBUTING.md).
+If your change affects deletion, the command list, elevation, model handling or network access, explain it in the pull request and include a test. See [CONTRIBUTING.md](CONTRIBUTING.md).

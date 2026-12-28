@@ -2,6 +2,8 @@
 
 Target Windows 11 x64 with WebView2. Windows 10 is unverified. Leave the beta unpublished while any required evidence is missing. Record the commit, build SHA-256, Windows build, date and result for each pass. Keep raw logs and identifying screenshots private.
 
+See the [development checks and remaining Windows evidence](VERIFICATION.md) before starting a fresh candidate pass.
+
 ## Candidate
 
 - [ ] Required GitHub checks pass on the candidate commit. Review the findings on the pull request and any outstanding repository alerts.
@@ -9,6 +11,12 @@ Target Windows 11 x64 with WebView2. Windows 10 is unverified. Leave the beta un
 - [ ] Run the [standard and elevated passes](CHECKLIST.md) in a fresh [Windows Sandbox](README.md). Confirm actual rights in the guest. Record unavailable checks without marking them as passes. Do not run the seed or collection scripts on the host.
 - [ ] Confirm ordinary recycled files can be restored with the original content. On the disabled and undersized bin drives, the original must remain and no permanent deletion may occur. Confirm receipts distinguish moved, permanently deleted and skipped items.
 - [ ] Check junk and privacy cleaning, protected locations, locked and changed files, cancellation, duplicates and startup toggles. Confirm that a change invalidates Health Check. Stop for any unexpected removal, misleading protection result or privilege failure.
+- [ ] Compare [performance readings](DIAGNOSTICS.md) with Windows. Check cancellation, a short spike and sustained load. Record missing counters and any unavailable comparisons. Confirm that high memory opens System and low disk space opens Disk Map.
+- [ ] Use a separate disposable Windows 11 guest for optional model setup, interruption, retry, restart, offline follow-ups and removal. Verify no download before consent and no external requests during inference. Check guidance without the model and after a change invalidates previous results.
+
+## Product comparisons
+
+Before making a comparison, follow the [matched workloads and evidence sheet](COMPARISONS.md). Record three runs per comparable task and edition in separate disposable guests. Keep missing results explicit and claims out of the release notes until the evidence supports them.
 
 ## First-time users
 

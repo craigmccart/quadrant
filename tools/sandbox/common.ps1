@@ -388,6 +388,25 @@ function Get-KitQuadrantProcess {
     return ($all | Sort-Object -Property StartTime -Descending | Select-Object -First 1)
 }
 
+# Match the guest copy to the read-only build. If a release checksum was
+# supplied, also check it here. The host verifies GitHub provenance first.
+function Get-KitVerifiedHash {
+    $source = Join-Path $KitAppSource 'Quadrant.exe'
+    $actual = (Get-FileHash -LiteralPath $KitExe -Algorithm SHA256 -ErrorAction Stop).Hash
+    $expected = (Get-FileHash -LiteralPath $source -Algorithm SHA256 -ErrorAction Stop).Hash
+    if (-not $actual -or $actual -ne $expected) {
+        throw 'The sandbox copy does not match the mapped build. Start a fresh sandbox.'
+    }
+    $receipt = $source + '.sha256'
+    if (Test-Path -LiteralPath $receipt) {
+        $text = Get-Content -LiteralPath $receipt -Raw -ErrorAction Stop
+        if (-not $text -or $text.Trim() -notmatch '^([0-9a-fA-F]{64})(?:\s+\*?Quadrant\.exe)?$' -or $Matches[1] -ne $actual) {
+            throw 'The mapped release checksum is invalid or does not match Quadrant.exe.'
+        }
+    }
+    return $actual
+}
+
 # A desktop shortcut that runs one of the kit scripts. -RunAs sets the
 # "Run as administrator" flag inside the .lnk (byte 0x15, bit 0x20).
 function New-KitShortcut {

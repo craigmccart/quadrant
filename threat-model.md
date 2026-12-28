@@ -6,7 +6,7 @@ Last reviewed: December 2026, against version 3.0.0-beta.1. Line numbers are lef
 
 A portable Windows app that looks at a PC and, only when the user says so, cleans junk, recycles duplicate or large files, switches startup items and scheduled tasks on or off, and starts a program's own uninstaller. It often runs as administrator, because some junk folders need it.
 
-It is one EXE. The window is a web page shown in WebView2. All the real work happens in a Rust core (`crates/core`). The app shell (`src-tauri`) connects the two.
+The portable EXE includes the local inference engine. The optional model is a separate data file. WebView2 displays the app. The Tauri shell (`src-tauri`) connects it to a Rust core (`crates/core`).
 
 What it protects:
 
@@ -16,13 +16,17 @@ What it protects:
 
 ## Trust boundaries
 
-**1. Web view to Rust core.** The page is treated as untrusted. It can only call the commands listed in `src-tauri/src/commands.rs`. It sends ids, not paths, and the core checks every id. Text shown on the page, such as file and program names, comes from the PC and is also untrusted.
+**1. Web view to Rust core.** The page is treated as untrusted. It can only call the commands listed in `src-tauri/src/commands.rs`. File removal uses IDs checked in Rust. Text read from the PC, including file, program and process names, is untrusted.
 
 **2. Standard to elevated.** When Quadrant runs as administrator, anything it reads from places a standard user can write (HKCU, the user profile, files next to the EXE) could be planted to steer what the elevated app does.
 
-**3. Quadrant to the local model server.** Optional. Quadrant talks to Ollama or LM Studio on the same PC over plain HTTP. The model server is a separate program Quadrant does not control, so its replies are untrusted text.
+**3. Junk Cleaner to a local model server.** This optional feature uses plain HTTP on loopback. Ollama, LM Studio or another local service controls its own logging and network use. Its replies are untrusted text.
 
 **4. Quadrant to the file system and registry.** Between a scan and a clean, files can change. Folders can be swapped for junctions. Another program can hold a file open.
+
+**5. Model setup to the internet.** Only the user-requested download may reach external hosts. The model provider and delivery network can observe the file requested, timing and client IP. They receive no scan or chat content.
+
+**6. Ask Quadrant to the native inference engine.** The app runs the verified model locally with standard rights. The model classifies questions. Only the app resolves a topic into an answer and a permitted review destination.
 
 ## Main threats and what stops them today
 
@@ -66,7 +70,8 @@ Severity: medium.
 
 Mitigations in the code:
 
-- Large Files and Duplicates compare size and modified time with the scan and skip the file if either changed (`fsops.rs`).
+- Large Files and Duplicates compare size, volume, file index, creation time and last write time against the scan (`FileIdentity` in `fsops.rs`). A file without a verifiable identity cannot be selected for removal.
+- Duplicates checks the content digest of the selected file and a retained copy, holding the retained file open during removal (`verify_copy` in `duplicates.rs`). The review includes hidden selections and retained copies (`ui/js/removeflow.js`).
 - The cleaner re-checks age and size through the handle just before deleting.
 - Locked files are counted as skipped, not forced. Tests: `locked_files_are_skipped_not_fatal` in `cleanup.rs`, `locked_files_are_reported_not_fatal` in `fsops.rs`.
 
@@ -92,7 +97,7 @@ Severity: medium.
 
 Mitigations in the code:
 
-- Startup items are switched off by writing a `StartupApproved` record, the same way Task Manager does. Nothing is deleted, and RunOnce items are refused (`startup.rs`).
+- Startup changes require a fresh match for the reviewed entry. Quadrant writes a `StartupApproved` record and refuses RunOnce items (`startup.rs`). See `changed_entry_needs_another_review`.
 - Scheduled tasks are switched by running `schtasks.exe /Change /TN <path> /ENABLE` or `/DISABLE` with each argument passed separately, not through a shell (`tasks.rs`).
 
 ### T8. Script injection into the web view
@@ -113,23 +118,35 @@ Severity: medium.
 Mitigations in the code:
 
 - `local_endpoint` in `crates/core/src/ai.rs` accepts only `http://127.0.0.1`, `http://localhost` or `http://[::1]` with an optional port. `localhost` is rewritten to `127.0.0.1`, so no name lookup happens.
-- The HTTP client has redirects and proxies turned off.
-- The prompt carries only category names, sizes, counts and ratings. Path-like words and the user, computer and domain names are scrubbed. Test: `prompt_carries_categories_only`.
-- Opening Settings sends nothing. After opt-in, Check lists models on the chosen local server. Advice requires a separate model selection and user request. These UI choices are separate from the loopback restriction enforced by Rust.
-- `ai.rs` is the only code that makes a network request. There is no telemetry and no update check.
+- The loopback client disables redirects and proxies. Only Junk Cleaner sends category names, sizes, counts and ratings. It excludes paths and identifying names. See `prompt_carries_categories_only`.
+- Opening Settings reads local model status. The separate Junk Cleaner integration requires opt-in, a server check, model selection and a request for advice.
+- Ask Quadrant accepts the user's question, previous topic and limited context, such as which areas need review and whether a performance check exists. Raw reports and process lists stay outside the model prompt. Anything the user types can be part of that local input.
+- The download code in `local_ai/transfer.rs` accepts the fixed model specification and a file writer. It has no chat or scan input. There is no telemetry or update check.
 
-### T10. Model replies inject content into the page
+### T10. A model response leads to an unsafe change
 
-Severity: low.
+Severity: high.
 
-Mitigation in the code: the reply is shown as text through `h()`, like everything else, so markup in it is not run.
+- `assistant.rs` accepts a fixed set of topic labels. Code supplies the actual measurements, explanations and review links. The model has no tool interface. A chat reply cannot authorise a change. The separate server's reply is rendered as text with `h()`.
+- `assistant_ask` in `src-tauri/src/commands.rs` checks the evidence revision before returning an answer. Performance readings older than two minutes are omitted. A shared lock prevents the built-in model and the diagnostic check from running together.
+- `diagnostics.rs` uses short, cancellable samples. Only matching processes present at both ends contribute to CPU rankings. File paths and command lines are not requested. Missing counters are unavailable. Physical disk totals cannot attribute traffic to a process.
+
+### T11. A model download is redirected, replaced or loaded with elevated rights
+
+Severity: high.
+
+- `local_ai.rs` pins the Qwen2.5 Instruct repository, revision, filename, size and SHA-256. The web view supplies no download URL or destination. The downloader requires HTTPS, disables proxies and automatic redirects, and checks each destination against a short list before connecting.
+- `local_ai/store.rs` uses the current user's local application data folder. It checks free space and creates a new partial file. The transfer checks length and digest before publication by handle. Inference verifies the model again. Linked folders, reparse points, multiple hard links and cloud placeholders are rejected.
+- `local_ai::start` rejects elevated or uncertain privileges for setup, removal and inference. `fsops.rs` protects the model folder, including partial downloads, from ordinary clean-up and file removal.
+- The download button is the consent step in the interface. A compromised web view could still invoke exposed commands directly. The destination, size, identity and privilege checks remain in Rust.
 
 ## Residual risks
 
 - **Unsigned binary.** SmartScreen may warn. Published downloads should be checked against their SHA-256 and GitHub build attestation.
 - **No automatic updates.** Users need to download a new version for fixes.
 - **Language support.** Scheduled Tasks relies on English field names in Windows output.
-- **Changed files.** Large Files and Duplicates compare size and modified time. These do not establish file identity. Category cleaning lists eligible items again when it starts.
+- **Changed files.** A file identity check alone cannot prove that the bytes are unchanged. Duplicates also verifies content. Category cleaning lists eligible items again when it starts.
+- **Local AI.** A valid model can misclassify a question. The native parser remains part of the trusted code. Validate model setup, cancellation, resource limits and offline answers in a separate disposable Windows guest.
 - **Recycle Bin.** A shell callback is evidence of the reported operation. Check actual recovery, including disabled and undersized bins, using the [Sandbox kit](tools/sandbox/CHECKLIST.md). Missing confirmation is reported separately from success.
 - **Environment variables.** Some protected roots and cleaning targets are derived from the process environment.
 - **Web view.** Page scripts can call all exposed commands. The core checks ids and paths independently of the UI.
