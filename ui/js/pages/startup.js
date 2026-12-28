@@ -1,14 +1,17 @@
 // Startup: what launches with Windows, with a switch for each. Switching
 // off works the way Task Manager does it, so it can always be undone.
 
+import { guidance } from "../guided.js";
 import { api } from "../api.js";
 import { h, fill } from "../dom.js";
 import * as fmt from "../format.js";
 import { app, emit, on } from "../store.js";
-import { button, pageHead, stats, table, twoLine, toggle, showError, note, restartAsAdmin, chip } from "../ui.js";
+import { button, pageHead, stats, table, twoLine, toggle, showError, note, confirm, toast, restartAsAdmin, chip } from "../ui.js";
 
 function mount(root) {
   let items = [];
+  let revision = 0;
+  const guide = guidance(render);
   const statsHost = h("div");
   const noteHost = h("div");
 
@@ -28,7 +31,7 @@ function mount(root) {
       { label: "Registered in", sort: (i) => i.location, render: (i) => i.location },
       { label: "For", tight: true, sort: (i) => i.scope, render: (i) => chip(i.scope === "user" ? "You" : "All users", "", i.scope === "user" ? "user" : "users") },
     ],
-    { sortBy: 1, rowClass: (i) => (i.enabled ? "" : "dim"), empty: "Nothing is set to start with Windows." }
+    { sortBy: 1, rowClass: (i) => (i.enabled ? "" : "dim") + guide.mark(i), empty: "Nothing is set to start with Windows." }
   );
 
   function render() {
@@ -42,25 +45,46 @@ function mount(root) {
     );
     const needAdmin = !app.isElevated && items.some((i) => i.needsAdmin && i.canToggle);
     fill(noteHost, needAdmin && note("info", "Items that start for all users need administrator rights to change. The rest can be switched here.", button("Restart as administrator", { size: "sm", onClick: restartAsAdmin })));
-    list.setRows(items);
+    list.setRows(guide.rows(items));
   }
 
   async function change(item, enabled, input) {
+    input.checked = !enabled;
+    const action = enabled ? "Switch on" : "Switch off";
+    if (!await confirm({
+      title: action + " " + item.name + " at sign-in?",
+      body: h("div", { class: "stack" }, h("p", null, item.location + " · " + item.scope),
+        h("p", { class: "selectable" }, item.command),
+        h("p", null, "This affects your next sign-in. You can undo the change with the same switch.")),
+      confirmLabel: action,
+    })) return;
+    input.disabled = true;
+    ++revision;
     try {
       items = await api.startupSet(item.id, enabled);
+      guide.clear();
+      toast("Startup updated. Use the same switch to undo the change.", "info");
       emit("startupChanged");
     } catch (err) {
-      input.checked = !enabled;
+      input.disabled = false;
       showError(err);
+      load();
       return;
     }
     render();
   }
 
-  async function load() {
+  async function load(params) {
+    const request = ++revision;
+    guide.clear();
+    list.setRows([]);
     try {
-      items = await api.startupList();
+      const result = await api.startupList();
+      if (request !== revision) return;
+      items = result;
+      guide.review(items, params);
       render();
+      guide.focus();
     } catch (err) {
       showError(err);
     }
@@ -69,18 +93,20 @@ function mount(root) {
   root.append(
     pageHead(
       "Startup",
-      "Apps that launch when you sign in. Fewer means a quicker start. Switching one off does not uninstall it, and you can switch it back on here.",
+      "Apps that launch when you sign in. Switching one off does not uninstall it, and you can switch it back on here.",
       button("Windows startup settings", { icon: "external", onClick: () => api.openKnown("startup-apps").catch(showError) }),
       button("Refresh", { icon: "refresh", onClick: load })
     ),
     statsHost,
-    h("div", { class: "stack" }, noteHost, list.el)
+    h("div", { class: "stack" }, noteHost, guide.host, list.el)
   );
-  load();
   on("health", (report) => {
+    ++revision;
+    guide.clear();
     items = report.startup;
     render();
   });
+  return { onShow: load };
 }
 
 export default { id: "startup", label: "Startup", icon: "startup", mount };

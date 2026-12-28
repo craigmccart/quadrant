@@ -532,6 +532,14 @@
 .table-scroll {
   overflow-x: auto;
 }
+.table-pan {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s1);
+  border-bottom: 1px solid var(--border);
+}
+.table-pan button:first-child .icon { transform: scaleX(-1); }
 table.table {
   width: 100%;
   border-collapse: collapse;
@@ -586,6 +594,7 @@ table.table {
   padding: 10px var(--s4);
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
+  overflow-wrap: normal;
 }
 .table tbody tr:last-child td {
   border-bottom: 0;
@@ -606,7 +615,8 @@ table.table {
   white-space: nowrap;
 }
 .table td.wrap {
-  word-break: break-word;
+  min-width: 11rem;
+  overflow-wrap: anywhere;
 }
 .table .cell-main {
   font-weight: 600;
@@ -636,19 +646,11 @@ table.table {
   color: var(--fg-muted);
 }
 
-/* Reveal row actions on hover or keyboard focus, to keep tables calm. */
+/* Leave actions visible to keyboard, pointer and touch users. */
 .row-actions {
   display: flex;
   justify-content: flex-end;
   gap: var(--s1);
-  opacity: 0;
-  transition: opacity var(--fast);
-}
-tr:hover .row-actions,
-tr:focus-within .row-actions,
-.row:hover .row-actions,
-.row:focus-within .row-actions {
-  opacity: 1;
 }
 
 /* ── Toolbar (filters, counts, bulk actions above a list) ───────────────── */
@@ -694,9 +696,7 @@ tr:focus-within .row-actions,
   letter-spacing: -0.02em;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .stat-label {
   margin-top: 2px;
@@ -775,11 +775,13 @@ dialog.dialog::backdrop {
   overflow-y: auto;
   color: var(--fg-muted);
 }
+.dialog-body:focus-visible { outline-offset: -3px; }
 .dialog-body > * + * {
   margin-top: var(--s3);
 }
 .dialog-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--s2);
   padding: var(--s4) var(--s5);
@@ -831,7 +833,7 @@ dialog.dialog::backdrop {
 .ledger-note {
   display: block;
   font-size: var(--text-xs);
-  color: var(--fg-subtle);
+  color: var(--fg-muted);
 }
 .ledger-value {
   flex: none;
@@ -845,6 +847,64 @@ dialog.dialog::backdrop {
 }
 .ledger-row.total .ledger-value {
   font-size: var(--text-md);
+}
+
+.review-files {
+  border-block: 1px solid var(--border-strong);
+  font-size: var(--text-sm);
+  color: var(--fg);
+}
+.review-files li {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s3);
+  padding-block: var(--s3);
+}
+.review-files li + li { border-top: 1px solid var(--border); }
+.review-fate {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--text-xs);
+  color: var(--good);
+}
+.is-going .review-fate { color: var(--warn); }
+.review-path {
+  font-size: var(--text-xs);
+  word-spacing: normal;
+  white-space: pre-wrap;
+}
+.review-pager:not(:empty) {
+  position: sticky;
+  top: 0;
+  padding-block: var(--s2);
+  background: var(--surface);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.selection-scope:not(:empty) {
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  margin-bottom: var(--s3);
+}
+@media (max-width: 1050px) {
+  .stat { padding: var(--s3); }
+  .stat-value { font-size: var(--text-lg); }
+  .table td, .table th > button, .table th > span { padding-inline: var(--s2); }
+  .table td.wrap { min-width: 10rem; }
+  .note { flex-wrap: wrap; }
+  .note-body { flex-basis: 12rem; }
+  .btn:not(.btn-icon) { white-space: normal; }
+}
+@media (forced-colors: active) {
+  .check, .switch { appearance: auto; }
+  .check::after, .switch::after { display: none; }
+  .segmented button[aria-pressed="true"], .nav-item[aria-current="page"] { outline: 2px solid Highlight; }
+  .input:focus-visible, .select:focus-visible { outline: 2px solid Highlight; }
+  .progress-fill, .meter-fill { forced-color-adjust: none; background: Highlight; }
 }
 
 /* ── Toasts ─────────────────────────────────────────────────────────────── */

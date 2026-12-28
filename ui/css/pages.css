@@ -479,9 +479,15 @@
 }
 .file-list .path {
   font-size: var(--text-xs);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  word-spacing: normal;
+}
+.file-list-host .note { margin-bottom: var(--s3); }
+@media (max-width: 1050px) {
+  .file-list li { grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s2); }
+  .file-list .path { grid-column: 1 / -1; }
+  .clean-detail { padding-left: var(--s4); }
 }
 .file-list .mono {
   text-align: right;

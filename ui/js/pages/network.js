@@ -1,5 +1,6 @@
 // Network: every open connection and listening port, and which program owns it.
 
+import { guidance } from "../guided.js";
 import { api } from "../api.js";
 import { h, fill } from "../dom.js";
 import * as fmt from "../format.js";
@@ -14,6 +15,8 @@ const breakable = (text) => text.split(/(?<=:)/).flatMap((part, i) => (i ? [h("w
 function mount(root) {
   let rows = [];
   let filter = "";
+  let revision = 0;
+  const guide = guidance(render, row => row.process);
   let view = "all";
   let hideLocal = true;
   const statsHost = h("div");
@@ -29,7 +32,7 @@ function mount(root) {
       { label: "Other end", mono: true, sort: (c) => c.remoteAddress, render: (c) => breakable(endpoint(c.remoteAddress, c.remotePort)) },
       { label: "State", tight: true, sort: (c) => c.state, render: (c) => (c.state ? chip(c.state, stateTone(c.state)) : h("span", { class: "subtle" }, "Open port")) },
     ],
-    { pageSize: 250, empty: "No connections match." }
+    { pageSize: 250, rowClass: guide.mark, empty: "No connections match." }
   );
 
   function visible() {
@@ -54,15 +57,29 @@ function mount(root) {
         { value: fmt.count(new Set(rows.map((c) => c.pid)).size), label: "programs using the network" },
       ])
     );
-    const shown = visible();
+    const shown = guide.rows(visible());
     list.setRows(shown);
     count.textContent = `${fmt.count(shown.length)} of ${fmt.count(rows.length)} shown`;
   }
 
-  async function load() {
+  async function load(params) {
+    const request = ++revision;
+    guide.clear();
+    if (params?.question) {
+      root.querySelector("input[type=search]").value = "";
+      filter = "";
+      root.querySelector(".segmented button").click();
+      hideLocal = false;
+      label();
+    }
+    list.setRows([]);
     try {
-      rows = await api.networkList();
+      const result = await api.networkList();
+      if (request !== revision) return;
+      rows = result;
+      guide.review(rows, params);
       render();
+      guide.focus();
     } catch (err) {
       showError(err);
     }
@@ -79,15 +96,15 @@ function mount(root) {
       "div",
       { class: "toolbar" },
       segmented([{ value: "all", label: "All" }, { value: "connected", label: "Connected" }, { value: "listening", label: "Listening" }], view, (v) => { view = v; render(); }, "Show"),
-      searchBox("Search program, address or port", (q) => { filter = q; render(); }),
+      searchBox("Search program, address or port", (q) => { guide.clear(); filter = q; render(); }),
       localBtn,
       h("span", { class: "toolbar-spacer" }),
       count
     ),
+    guide.host,
     list.el
   );
-  load();
-  return { onShow: (_p, first) => !first && load() };
+  return { onShow: load };
 }
 
 export default { id: "network", label: "Network", icon: "network", mount };

@@ -101,3 +101,4 @@ export function setBusy(pageId, busy) {
 }
 
 export const isBusy = (pageId) => busyPages.has(pageId);
+export const anyBusy = () => busyPages.size > 0;

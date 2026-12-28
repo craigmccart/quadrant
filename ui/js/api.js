@@ -62,6 +62,12 @@ export const api = {
 
   systemOverview: () => call("system_overview"),
   systemLive: () => call("system_live"),
+  diagnose: () => call("diagnose"),
+  localModelStatus: () => call("local_model_status"),
+  localModelDownload: () => call("local_model_download"),
+  localModelRemove: () => call("local_model_remove"),
+  assistantAsk: (question) => call("assistant_ask", { question }),
+  forgetResults: () => call("forget_results"),
 
   healthCheck: (options) => call("health_check", { options }),
 
@@ -86,7 +92,7 @@ export const api = {
   programUninstall: (id) => call("program_uninstall", { id }),
 
   tasksList: () => call("tasks_list"),
-  taskSet: (path, enabled) => call("task_set", { path, enabled }),
+  taskSet: (id, enabled) => call("task_set", { id, enabled }),
 
   networkList: () => call("network_list"),
   securityChecks: () => call("security_checks"),

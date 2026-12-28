@@ -192,7 +192,9 @@ const NAMES = ["ubuntu-24.04-desktop-amd64.iso", "Holiday 2025 raw footage.mkv",
   "family-photos-2019-2024.zip", "obs-capture-0412.mkv", "pagefile.sys", "kali-linux-2026.1-installer.iso", "project-archive.tar.gz"];
 
 function foundFile(id, i) {
-  const name = NAMES[i % NAMES.length];
+  const original = NAMES[i % NAMES.length];
+  const name = i < NAMES.length ? original : original === "pagefile.sys"
+    ? `System image ${id}.vhdx` : original.replace(/(\.[^.]+)$/, ` (${Math.floor(i / NAMES.length)})$1`);
   const dir = i % 3 === 0 ? "C:\\Users\\craig\\Downloads" : i % 3 === 1 ? "D:\\Media\\Captures" : "C:\\Users\\craig\\Documents\\Archive";
   const ext = name.split(".").pop();
   const kind = { iso: "Archives", mkv: "Video", mp4: "Video", zip: "Archives", "7z": "Archives", rar: "Archives", gz: "Archives", vhdx: "Archives", sys: "System" }[ext] || "Other";
@@ -205,15 +207,21 @@ let LARGE = Array.from({ length: 46 }, (_, i) => foundFile(i + 1, i)).sort((a, b
 
 function dupGroups() {
   let id = 1;
-  return Array.from({ length: 28 }, (_, g) => {
+  // One more set than fits on the first page. Include renamed copies.
+  const names = NAMES.filter((name) => name !== "pagefile.sys");
+  return Array.from({ length: 61 }, (_, g) => {
     const copies = 2 + (g % 3);
-    const bytes = Math.round((30 - g) * 61 * MB + 3 * MB);
-    const base = NAMES[(g * 3) % NAMES.length];
+    const bytes = Math.round((62 - g) * 15 * MB + 3 * MB);
+    const base = names[(g * 3) % names.length];
+    const archive = Math.floor(g / names.length);
     const files = Array.from({ length: copies }, (_, c) => ({
       id: id++, name: c === 0 ? base : base.replace(/(\.[^.]+)$/, ` (${c})$1`),
       dir: c === 0 ? "C:\\Users\\craig\\Documents\\Archive" : c === 1 ? "C:\\Users\\craig\\Downloads" : "D:\\Old laptop\\Desktop",
       path: "", bytes, modified: now() - (400 - c * 120 + g) * 86400, kind: "Archives", protected: false,
-    })).map((f) => ({ ...f, path: `${f.dir}\\${f.name}` }));
+    })).map((f) => {
+      const dir = archive ? f.dir + "\\Backup " + archive : f.dir;
+      return { ...f, dir, path: `${dir}\\${f.name}` };
+    });
     return { id: g + 1, bytes, hash: (0x9e3779b9 * (g + 7) >>> 0).toString(16).padStart(8, "0") + "c41d77ae", files, wastedBytes: bytes * (copies - 1) };
   });
 }
@@ -243,7 +251,7 @@ let TASKS = [
   ["\\Opera scheduled Autoupdate", "Ready", true, "11/11/2026 12:00:00", "N/A", "267011", "", "C:\\Users\\craig\\AppData\\Local\\Programs\\Opera\\launcher.exe --scheduledautoupdate"],
 ].map(([path, status, enabled, nextRun, lastRun, lastResult, author, action]) => {
   const i = path.lastIndexOf("\\");
-  return { path, name: path.slice(i + 1), folder: i === 0 ? "\\" : path.slice(0, i), status, enabled, nextRun, lastRun, lastResult, author, action };
+  return { id: "mock-" + path, path, name: path.slice(i + 1), folder: i === 0 ? "\\" : path.slice(0, i), status, enabled, nextRun, lastRun, lastResult, author, action };
 });
 
 const conn = (protocol, localAddress, localPort, remoteAddress, remotePort, state, pid, process) =>
@@ -315,7 +323,77 @@ function listing(path) {
 
 // ── Commands ────────────────────────────────────────────────────────────────
 
+let installedModel = false;
+let measured = null;
+let checked = null;
+const localStatus = () => ({
+  installed: installedModel, verified: installedModel, available: !elevated,
+  model: "Qwen2.5 0.5B Instruct Q4_K_M", bytes: 491400032, source: "Qwen on Hugging Face", freeBytes: 12 * GB,
+});
+
+function previewAnswer({text, previous, previousTarget, useModel}) {
+  const q=text.toLowerCase();
+  let topic="health", page="health", target=null,continuation=false;
+  let title="Start with a Health Check.", detail="It looks at four areas without changing anything.";
+  let at=checked?.scannedAt;
+  if(/\b(yes|confirm|do it)\b/.test(q)) {
+    topic="confirm";page=null;title="Nothing was changed.";detail="Use the review button for the relevant tool.";
+  } else if (/start|sign.in|launch/.test(q)||previous==="startup"&&/why|undo/.test(q)) {
+    topic=page="startup";
+    continuation=previous==="startup"&&/why|undo/.test(q);
+    const item=STARTUP.find(i=>continuation ? previousTarget===i.id : q.includes(i.name.toLowerCase()));
+    target=item?.id;
+    title=item ? item.name+" is "+(item.enabled?"enabled":"disabled")+" for startup.":"Review apps that open at sign-in.";
+    detail="Use the switch in Startup to change the next sign-in.";
+  } else if(/ram\b|memory|slow|cpu|performance|system/.test(q)) {
+    page="system";topic="memory";at=measured?.scannedAt;
+    title=measured?"Memory use was 89%.":"Run Check performance in System.";
+    detail=measured?"Viewer.exe had the largest working set.":"Compare CPU, memory and disk activity.";
+  } else if (/score|dial/.test(q) && checked) {
+    topic="score";title="Your score is "+checked.score+" out of 100.";detail="Security accounts for 30%, space and speed for 25% each, and privacy for 20%.";
+  } else if (/space|disk|folder/.test(q)) {
+    page=topic="disk";title="See what is taking up space.";detail="Review the largest folders first.";
+  } else if (/duplicates|copies/.test(q)) {
+    page=topic="duplicates";title="Compare by contents.";detail="Check which copy will stay.";
+  } else if (/junk|temporary|cache/.test(q)) {
+    page=topic="junk";title="Review temporary files.";detail="Open the category before you decide.";
+  } else if (/network|connection/.test(q)) {
+    page=topic="network";title="Review current connections.";detail="Check the owning program.";
+  } else if (/installed|uninstall|programs/.test(q)) {
+    page=topic="programs";title="Review installed programs.";detail="Check the version and publisher.";
+  } else if (/task/.test(q)) {
+    page=topic="tasks";title="Review Scheduled Tasks.";detail="Check the last result.";
+  } else if (/settings|model/.test(q)) {
+    page=topic="settings";title="Open Settings.";detail="Change the model here.";
+  } else if (/large files/.test(q)) {
+    page=topic="large";title="Review large files.";detail="Check each path.";
+  } else if (/privacy/.test(q)) {
+    page=topic="privacy";title="Review recent activity.";detail="Check what each category covers.";
+  } else if (/security|firewall|encryption/.test(q)||checked) {
+    topic=page="security";target="drive-encryption";title="Drive encryption is off.";detail="Review the settings for the system drive.";
+  }
+  return {topic, page, target, text:title, detail, at, continuation, fallback:false, modelUsed:useModel};
+}
+
 const commands = {
+  local_model_status: localStatus,
+  local_model_download: async () => {
+    await play("local_ai",["Starting","Downloading","Checking file"],220);
+    checked=measured=null;
+    installedModel = true;
+    return localStatus();
+  },
+  local_model_remove: () => { installedModel=false;return localStatus(); },
+  assistant_ask: async ({question}) => {await sleep(90); return previewAnswer(question);},
+  forget_results: () => {checked=null;measured=null;},
+  diagnose: async () => {
+    await play("diagnose",["Measuring CPU","Measuring memory","Checking disk activity","Finishing"],320);
+    measured={scannedAt:now(),elapsedMs:10000,samples:5,cpuPercent:34.1,peakCpuPercent:96,highCpuSamples:1,
+      memoryPercent:89.4,diskReadBytesPerSec:5*MB,diskWriteBytesPerSec:2*MB,
+      quadrantCpuPercent:1.1,quadrantMemoryBytes:45*MB,topCpu:[{name:"Example.exe",cpuPercent:14.2}],
+      topMemory:[{name:"Viewer.exe",memoryBytes:2450*MB}]};
+    return measured;
+  },
   app_info: () => ({ version: "3.0.0-beta.1", isElevated: elevated, homeDir: "C:\\Users\\craig" }),
   app_ready: () => null,
   set_theme: () => null,
@@ -328,7 +406,8 @@ const commands = {
   health_check: async () => {
     await play("health", ["Measuring junk files", "Scanning Chrome cache", "Scanning Windows Update downloads", "Scanning Downloads",
       "Looking for traces of recent activity", "Checking what starts with Windows", "Checking security settings", "Reading system details"], 380);
-    return healthReport();
+    checked = healthReport();
+    return checked;
   },
 
   clean_scan: async ({ area }) => {
@@ -398,9 +477,13 @@ const commands = {
   dup_remove: async ({ ids, toRecycleBin }) => {
     await play("remove", ids.slice(0, 6).map(() => "Removing files"), 200);
     // One file is reported as locked, so the failure view can be checked.
-    const failures = ids.length > 2 ? [{ path: "D:\\Old laptop\\Desktop\\backup-2026-03-01 (2).7z", reason: "In use by another program" }] : [];
-    const removedIds = failures.length ? ids.slice(0, -1) : ids;
-    const bytes = DUPS.flatMap((g) => g.files).filter((f) => removedIds.includes(f.id)).reduce((n, f) => n + f.bytes, 0);
+    const selected = DUPS.flatMap((g) => g.files).filter((f) => ids.includes(f.id));
+    if (selected.length !== ids.length || DUPS.some((g) => g.files.every((f) => ids.includes(f.id)))) {
+      throw { kind: "refused", message: "Scan again and keep one copy of each file." };
+    }
+    const failures = ids.length > 2 ? [{ path: selected.pop().path, reason: "In use by another program" }] : [];
+    const removedIds = selected.map((f) => f.id);
+    const bytes = selected.reduce((n, f) => n + f.bytes, 0);
     return removal("duplicates", removedIds, failures, bytes, toRecycleBin);
   },
 
@@ -409,6 +492,7 @@ const commands = {
     await sleep(200);
     const item = STARTUP.find((s) => s.id === id);
     if (item.needsAdmin && !elevated) throw { kind: "denied", message: "Access denied: changing this item needs administrator rights." };
+    checked = measured = null;
     STARTUP = STARTUP.map((s) => (s.id === id ? { ...s, enabled } : s));
     return STARTUP;
   },
@@ -417,9 +501,9 @@ const commands = {
   program_uninstall: async () => { await sleep(500); return null; },
 
   tasks_list: async () => { await sleep(600); return TASKS; },
-  task_set: async ({ path, enabled }) => {
+  task_set: async ({ id, enabled }) => {
     await sleep(300);
-    TASKS = TASKS.map((t) => (t.path === path ? { ...t, enabled, status: enabled ? "Ready" : "Disabled" } : t));
+    TASKS = TASKS.map((t) => (t.id === id ? { ...t, enabled, status: enabled ? "Ready" : "Disabled" } : t));
     return TASKS;
   },
 

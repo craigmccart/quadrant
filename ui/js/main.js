@@ -5,6 +5,7 @@ import { h, icon, fill } from "./dom.js";
 import { app, applyAppearance, on, isBusy } from "./store.js";
 import { setup, navigate, currentPage } from "./router.js";
 import { restartAsAdmin } from "./ui.js";
+import { mountAssistant } from "./assistant.js";
 
 import health from "./pages/health.js";
 import { junk, privacy } from "./pages/cleaner.js";
@@ -99,6 +100,7 @@ async function start() {
 
   buildSidebar();
   setup(document.getElementById("main"), ALL_PAGES);
+  mountAssistant(document.getElementById("assistant-launcher"));
   on("navigate", markCurrent);
   on("busy", markBusy);
 

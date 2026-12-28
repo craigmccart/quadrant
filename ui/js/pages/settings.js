@@ -1,6 +1,7 @@
 // Settings: appearance, how cautious cleaning is, the optional local model.
 
 import { api } from "../api.js";
+import { modelControl } from "../assistant.js";
 import { h, icon, fill } from "../dom.js";
 import { app, settings, setSetting } from "../store.js";
 import { button, dialog, showError, pageHead, segmented, toggle, restartAsAdmin, note, chip, select } from "../ui.js";
@@ -28,6 +29,7 @@ async function showNotices() {
 
 function mount(root) {
   const aiHost = h("div", { class: "setting setting-stack" });
+  const model = modelControl(true);
 
   let generation = 0;
   // The model runs on this PC (Ollama, LM Studio or similar). `status` is
@@ -95,7 +97,8 @@ function mount(root) {
         setting("Leave temporary files from the last 24 hours", "A running installer or app may still need its recent temporary files. Recommended on.", toggle(settings.tempMinAgeHours > 0, (on) => setSetting("tempMinAgeHours", on ? 24 : 0), "Leave recent temporary files")),
         setting("Send removed files to the Recycle Bin", "Applies to Large Files and Duplicates, so a mistake can be put right. Switch off to delete them permanently instead.", toggle(settings.recycle, (on) => setSetting("recycle", on), "Use the Recycle Bin"))
       ),
-      section("AI advice",
+      section("Ask Quadrant", model),
+      section("Optional server for Junk Cleaner",
         setting("Use a local model", "Optional. Check the server, then choose a model. Only Ask local model sends a summary.",
           toggle(settings.aiEnabled, (enabled) => {
             generation++;
@@ -125,6 +128,13 @@ function mount(root) {
   );
 
   renderAi();
+  return { onShow: (params) => {
+    if (params?.focus === "model") {
+      model.tabIndex = -1;
+      model.focus();
+      model.scrollIntoView({ block:"center" });
+    }
+  }};
 }
 
 export default { id: "settings", label: "Settings", icon: "settings", mount };

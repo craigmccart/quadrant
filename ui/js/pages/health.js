@@ -4,7 +4,7 @@ import { h, icon, fill } from "../dom.js";
 import * as fmt from "../format.js";
 import { app, cleanOptions, emit, on, setBusy } from "../store.js";
 import { navigate } from "../router.js";
-import { button, link, statusChip, meter, fullnessTone, showError } from "../ui.js";
+import { button, link, statusChip, meter, fullnessTone, showError, dialog } from "../ui.js";
 import { createDial } from "../dial.js";
 
 const LAST_KEY = "quadrant.lastHealth";
@@ -43,6 +43,7 @@ function summaryFor(p, report) {
     if (p.status === "unknown") return "Some protection settings could not be read";
   }
   if (p.id === "space") {
+    if (p.page === "disk") return p.headline + " " + p.caption;
     if (report.junk.safeBytes) return p.headline + " available to clear";
     const drive = p.facts.find((f) => f.label.startsWith("Free on "));
     return drive ? drive.label + " · " + drive.value : "No recommended clean-up";
@@ -60,6 +61,7 @@ function mount(root) {
   } catch { /* Storage is optional. */ }
 
   const dial = createDial((id) => focusPillar(id));
+  dial.el.append(h("span", { class: "score-info", "aria-hidden": "true" }, icon("info")));
 
   // ── Hero ──────────────────────────────────────────────────────────────────
   const headline = h("h1", { class: "hero-headline", "aria-live": "polite" });
@@ -73,11 +75,25 @@ function mount(root) {
     "section",
     { class: "hero" },
     dial.el,
-    h("div", { class: "hero-body" }, h("div", { class: "eyebrow" }, "Health Check"), headline, sub, progress, actions)
+    h("div", { class: "hero-body" }, headline, sub, progress, actions)
   );
 
   // ── Pillars ───────────────────────────────────────────────────────────────
   const pillars = h("section", { class: "pillars", "aria-label": "Health Check areas" });
+
+  function review(area) {
+    const page = area.finding?.page || area.page;
+    if (page === "disk") {
+      const fact = area.finding?.facts.find(f => f.label.startsWith("Free on "));
+      return navigate(page, { drive: fact?.label.slice("Free on ".length) });
+    }
+    if (page === "system") return navigate(page, { focus: "diagnose" });
+    if (page === "security") {
+      const worst = app.health?.security.slice().sort((a,b) => RANK[a.status] - RANK[b.status])[0];
+      return navigate(page, { checkId: worst?.id });
+    }
+    navigate(page);
+  }
 
   function focusPillar(id) {
     dial.highlight(id);
@@ -98,10 +114,10 @@ function mount(root) {
       return h("button", {
         type: "button", class: "pillar", dataset: { pillar: id },
         onmouseenter: highlight, onmouseleave: reset, onfocus: highlight, onblur: reset,
-        onclick: () => navigate(page),
+        onclick: () => review({ page, finding }),
       }, h("span", { class: "pillar-title" }, icon(id), label),
       h("span", { class: "pillar-description" }, finding ? summaryFor(finding, report) : blurb),
-      finding && statusChip(finding.status, finding.status === "unknown" ? "Incomplete" : issueCount > 1 ? issueCount + " to review" : undefined),
+      finding && statusChip(finding.status, finding.status === "unknown" ? "Incomplete" : issueCount > 1 ? issueCount + " findings" : undefined),
       h("span", { class: "pillar-link" }, h("span", null, finding ? "Review" : "Open"), icon("chevron-right")));
     }));
     return areas.find((area) => area.finding && area.finding.status !== "good");
@@ -157,6 +173,11 @@ function mount(root) {
     hero.dataset.state = report ? "result" : "idle";
     if (!report) {
       dial.idle();
+      dial.el.removeAttribute("aria-label");
+      dial.el.removeAttribute("title");
+      dial.el.removeAttribute("role");
+      dial.el.removeAttribute("tabindex");
+      dial.el.onclick = dial.el.onkeydown = null;
       headline.textContent = last ? "Ready for a fresh check?" : "How’s your PC doing?";
       sub.textContent = (last ? "Last checked " + fmt.when(last) + ". " : "") + "Check four areas of your PC without changing anything.";
       fill(actions, button("Run Health Check", { variant: "primary", size: "lg", icon: "play", onClick: run }));
@@ -164,11 +185,28 @@ function mount(root) {
     }
     const incomplete = !report.security.length || report.security.some((c) => c.status === "unknown");
     dial.result(report, incomplete);
+    dial.el.setAttribute("role","button");
+    dial.el.title = incomplete ? "Why the score is hidden" : "How the score works";
+    dial.el.tabIndex = 0;
+    dial.el.setAttribute("aria-label", incomplete ? "Why the score is hidden" : "Explain the score of " + report.score);
+    dial.el.onclick = () => dialog({
+      title: incomplete ? "Why the score is hidden" : "How the score works",
+      body: [
+        h("p", null, incomplete ? "Some protection settings could not be checked. The overall score stays hidden until all checks are available." : "Security accounts for 30%, speed and space for 25% each, and privacy for 20%. The score is a guide. It does not measure start-up time."),
+        ...report.pillars.map((p) => h("div", {class:"score-breakdown"},
+          h("strong", null, p.label + (p.status === "unknown" ? " · Incomplete" : " · " + p.score + "/100")),
+          h("p", {class:"muted"}, p.facts.map((f) => f.label + " · " + f.value).join("  /  "))))
+      ],
+      buttons: [{label:"Close", value:true, autofocus:true}]
+    });
+    dial.el.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dial.el.click(); }
+    };
     headline.textContent = report.summary;
     sub.textContent = "Checked " + fmt.when(report.scannedAt) + ". " +
       (incomplete ? "Security checks incomplete. No changes made." : "No changes made.");
     fill(actions,
-      priority && button("Review findings", { variant: "primary", size: "lg", iconAfter: "chevron-right", onClick: () => navigate(priority.page) }),
+      priority && button("Review findings", { variant: "primary", size: "lg", iconAfter: "chevron-right", onClick: () => review(priority) }),
       button("Check again", { size: "lg", icon: "refresh", variant: priority ? "quiet" : "primary", onClick: run }));
   }
 
@@ -185,6 +223,11 @@ function mount(root) {
   async function run() {
     if (running) return;
     running = true;
+    dial.el.removeAttribute("aria-label");
+    dial.el.removeAttribute("title");
+    dial.el.removeAttribute("role");
+    dial.el.removeAttribute("tabindex");
+    dial.el.onclick = dial.el.onkeydown = null;
     setBusy("health", true);
     hero.dataset.state = "scanning";
     headline.textContent = "Checking this PC";
@@ -228,6 +271,7 @@ function mount(root) {
   on("cleaned", invalidate);
   on("removed", invalidate);
   on("startupChanged", invalidate);
+  on("systemChanged", invalidate);
   on("settings", (key) => { if (key === "tempMinAgeHours") invalidate(); });
   render();
   loadStorage();

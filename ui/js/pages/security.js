@@ -1,5 +1,6 @@
 // Security: read-only checks of the protection settings that matter most.
 
+import { reveal } from "../guided.js";
 import { api } from "../api.js";
 import { h, icon, fill } from "../dom.js";
 import { app, on } from "../store.js";
@@ -11,6 +12,7 @@ const ORDER = { problem: 0, attention: 1, unknown: 2, good: 3 };
 function mount(root) {
   let checks = null;
   let loading = false;
+  let target;
   const body = h("div", { class: "stack" });
   const headline = h("p", { class: "page-sub" });
 
@@ -35,7 +37,7 @@ function mount(root) {
         sorted.map((c) =>
           h(
             "div",
-            { class: "check-row" },
+            { class: c.id === target ? "check-row guided-item" : "check-row" },
             h("div", { class: `check-mark ${c.status}` }, icon(ICON[c.status] || "unknown")),
             h("div", null, h("div", { class: "check-label" }, c.label), h("div", { class: "check-summary selectable" }, c.summary), h("div", { class: "check-detail" }, c.detail)),
             c.fixPage ? button("Open settings", { icon: "external", size: "sm", onClick: () => api.openKnown(c.fixPage).catch(showError) }) : h("span")
@@ -44,6 +46,7 @@ function mount(root) {
       ),
       note("info", "Quadrant only reads these settings. It never changes them. Each button opens the Windows page where you can.")
     );
+    if (target) reveal(body.querySelector(".guided-item"));
   }
 
   async function load() {
@@ -71,6 +74,7 @@ function mount(root) {
     checks = report.security;
     render();
   });
+  return { onShow: params => { target = params?.checkId; render(); } };
 }
 
 export default { id: "security", label: "Security", icon: "security", mount };

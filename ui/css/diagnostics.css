@@ -1,0 +1,90 @@
+/* The short performance check on System. */
+.diagnostics {
+  margin-bottom: var(--s4);
+  padding: var(--s4) var(--s5);
+  scroll-margin-top: var(--s4);
+}
+.diagnostics.is-guided:focus-within {
+  border-color: var(--accent);
+}
+.diagnostic-head,
+.diagnostic-own,
+.diagnostic-own dl,
+.diagnostic-own dl > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+}
+.diagnostic-head > div {
+  flex: 1 1 19rem;
+}
+.diagnostic-head p {
+  margin-top: var(--s1);
+}
+.diagnostics .progress,
+.diagnostic-details {
+  margin-top: var(--s4);
+}
+.diagnostic-details {
+  display: grid;
+  gap: var(--s4);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--border);
+}
+.diagnostic-totals,
+.diagnostic-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--s3) var(--s4);
+}
+.diagnostic-totals dt,
+.diagnostic-own dt,
+.diagnostic-notes p {
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.diagnostic-totals dd {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.diagnostic-lists {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  column-gap: var(--s6);
+}
+.diagnostics h3 {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.diagnostic-lists h3 {
+  padding-bottom: var(--s2);
+  margin-bottom: var(--s2);
+  border-bottom: 1px solid var(--border);
+}
+.diagnostic-ranking {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s2) var(--s3);
+}
+.diagnostic-ranking dt {
+  overflow-wrap: anywhere;
+}
+.diagnostic-ranking dd {
+  text-align: right;
+}
+.diagnostic-own {
+  padding-top: var(--s3);
+  border-top: 1px solid var(--border);
+}
+.diagnostic-own dl > div {
+  gap: var(--s2);
+}
+.diagnostic-notes summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--accent);
+}
+.diagnostic-notes p {
+  max-width: 75ch;
+  margin-top: var(--s2);
+}
