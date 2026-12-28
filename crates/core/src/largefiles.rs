@@ -35,7 +35,10 @@ pub(crate) fn found_file(
     modified: Option<i64>,
     protector: &Protector,
 ) -> FoundFile {
-    let identity = if protector.is_protected(path) {
+    let identity = if protector.is_protected(path)
+        || (path.to_string_lossy().contains('~')
+            && crate::fsops::expand_short_names(path).is_none_or(|p| protector.is_protected(&p)))
+    {
         None
     } else {
         crate::fsops::scan_identity(path, bytes, modified)

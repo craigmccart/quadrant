@@ -99,6 +99,38 @@ pub(crate) fn path_key(path: &Path) -> Option<Vec<String>> {
     Some(key)
 }
 
+/// Windows can return a DOS short name in TEMP while the file handle
+/// reports the long path. Expand names only, never canonicalise the input:
+/// resolving a junction here would make a redirected path look legitimate.
+pub(crate) fn expand_short_names(path: &Path) -> Option<PathBuf> {
+    use windows::Win32::Storage::FileSystem::GetLongPathNameW;
+    let input = wide_for_open(path);
+    let mut buf = vec![0u16; 512];
+    loop {
+        // SAFETY: wide_for_open provides a terminated name and the output
+        // slice supplies the actual writable capacity.
+        let n = unsafe { GetLongPathNameW(PCWSTR(input.as_ptr()), Some(&mut buf)) } as usize;
+        if n == 0 || n > 65_535 {
+            return None;
+        }
+        if n < buf.len() {
+            return String::from_utf16(&buf[..n]).ok().map(PathBuf::from);
+        }
+        buf.resize(n + 1, 0);
+    }
+}
+
+fn same_reviewed_path(path: &Path, final_path: &Path) -> bool {
+    let (Some(requested), Some(actual)) = (path_key(path), path_key(final_path)) else {
+        return false;
+    };
+    requested == actual
+        || (requested.iter().any(|part| part.contains('~'))
+            && expand_short_names(path)
+                .and_then(|p| path_key(&p))
+                .is_some_and(|long| long == actual))
+}
+
 /// True when `inner` is `outer` or sits somewhere below it.
 pub(crate) fn key_starts_with(inner: &[String], outer: &[String]) -> bool {
     inner.len() >= outer.len() && inner[..outer.len()] == outer[..]
@@ -236,7 +268,7 @@ pub(crate) fn scan_identity(
         && !is_cloud_placeholder(info.attrs)
         && info.bytes == bytes
         && info.modified == modified
-        && path_key(path)? == path_key(&info.final_path)?)
+        && same_reviewed_path(path, &info.final_path))
     .then_some(info.identity)
 }
 
@@ -659,7 +691,7 @@ fn remove_one(t: &RemoveTarget, to_recycle_bin: bool, protector: &Protector) -> 
         if info.bytes != t.bytes
             || info.modified != t.modified
             || Some(info.identity) != t.identity
-            || path_key(&info.final_path) != path_key(&t.path)
+            || !same_reviewed_path(&t.path, &info.final_path)
         {
             return Err(CHANGED);
         }
@@ -774,6 +806,45 @@ mod tests {
             r"C:\Users\someone\Downloads\film.mkv"
         )));
         assert!(!is_protected(Path::new(r"D:\stuff\pagefile.sys")));
+    }
+
+    #[test]
+    fn short_directory_names_agree_with_the_handle_but_not_a_junction() {
+        use windows::Win32::Storage::FileSystem::GetShortPathNameW;
+        let dir = tempfile::tempdir().unwrap();
+        let long = dir.path().join("An ordinary working directory");
+        std::fs::create_dir(&long).unwrap();
+        let path = long.join("same.bin");
+        write(&path, 23);
+        let wide = wide_for_open(&long);
+        let mut out = vec![0; 32768];
+        // SAFETY: wide is terminated and out is a valid writable buffer.
+        let len = unsafe { GetShortPathNameW(PCWSTR(wide.as_ptr()), Some(&mut out)) } as usize;
+        if len == 0 || len >= out.len() {
+            return;
+        }
+        // Volumes with short names disabled may return the original name.
+        let short = plain_path(Path::new(&String::from_utf16(&out[..len]).unwrap()));
+        let alias = short.join("same.bin");
+        let (_, real) = inspect(&path).unwrap();
+        assert!(same_reviewed_path(&alias, &real.final_path));
+        assert!(scan_identity(&alias, 23, real.modified).is_some());
+        assert!(!same_reviewed_path(
+            &short.join("other.bin"),
+            &real.final_path
+        ));
+        let link = dir.path().join("redirect~1");
+        if make_junction(&link, &long) {
+            assert!(!same_reviewed_path(
+                &link.join("same.bin"),
+                &real.final_path
+            ));
+            assert!(scan_identity(&link.join("same.bin"), 23, real.modified).is_none());
+        }
+        assert_eq!(
+            remove_files(&[target(1, &alias)], false, &Ctx::none()).removed,
+            1
+        );
     }
 
     #[test]

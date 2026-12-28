@@ -6,7 +6,9 @@ These results describe the development branch. Keep the [release checklist](RELE
 
 ## Automated checks
 
-Rust tests use fixtures, including scratch files and registry keys. The local run passed 147 tests, skipped 11 machine-dependent tests and left two Recycle Bin tests ignored. The Windows CI job also runs the machine-dependent reads on its disposable runner. Neither run verifies recycling in the Windows shell.
+Rust tests use fixtures, including scratch files and registry keys. The local runs passed 148 tests each with normal and short (8.3) temporary folder names. Each skipped 11 machine-dependent tests and left two Recycle Bin tests ignored. The Windows CI job also runs the machine-dependent reads on its disposable runner. Neither run verifies recycling in the Windows shell.
+
+The first Windows runner run rejected seven file fixtures. A short temporary path and the full path returned by Windows referred to the same file. Reproducing those seven failures locally confirmed the mismatch. The fix expands short names while preserving the handle identity checks. The regression test also checks that a junction cannot substitute for the reviewed directory.
 
 The browser scripts use Playwright and the Edge mock. They exercised 156 page layouts and eight assistant layouts, including both themes, the minimum window and larger text. The check for forced colours is separate. The following table records what was exercised in code or the mock, and what still needs a real Windows guest.
 
