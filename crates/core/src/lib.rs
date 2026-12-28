@@ -22,7 +22,10 @@ pub mod fsops;
 pub mod largefiles;
 
 pub mod ai;
+pub mod assistant;
+pub mod diagnostics;
 pub mod elevation;
+pub mod local_ai;
 pub mod network;
 pub mod programs;
 pub mod security;

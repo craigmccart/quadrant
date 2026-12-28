@@ -7,7 +7,7 @@
 //! - Commands that remove or change things take ids, which the core resolves
 //!   against its own allowlists or the scan results kept in `AppState`. A
 //!   path sent by the web view is never deleted.
-//! - The optional AI advice only ever calls a model server on this PC.
+//! - Inference stays local. Only explicit model setup can download a pinned file.
 
 mod chrome;
 mod commands;
@@ -47,6 +47,12 @@ pub fn run() {
             commands::cancel,
             commands::system_overview,
             commands::system_live,
+            commands::diagnose,
+            commands::local_model_status,
+            commands::local_model_download,
+            commands::local_model_remove,
+            commands::assistant_ask,
+            commands::forget_results,
             commands::health_check,
             commands::clean_scan,
             commands::clean_files,

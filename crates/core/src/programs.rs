@@ -236,8 +236,11 @@ fn parse_uninstall(cmd: &str, system_dir: &Path) -> Option<Launch> {
     })
 }
 
-fn make_id(src: &Source, subkey: &str) -> String {
-    format!("{}|{}", src.tag, subkey)
+fn make_id(src: &Source, subkey: &str, entry: &Entry) -> String {
+    // Tie confirmation to the reviewed program and uninstaller, including
+    // replacements that keep the original registry key.
+    let revision = blake3::hash(format!("{entry:?}").as_bytes());
+    format!("{}|{}|{}", src.tag, revision, subkey)
 }
 
 /// Read every listed entry, with its id and scope, de-duplicated.
@@ -260,7 +263,7 @@ fn read_all() -> Vec<(String, Scope, Entry)> {
             if !seen.insert((e.name.to_lowercase(), e.version.to_lowercase())) {
                 continue;
             }
-            out.push((make_id(src, &sub), src.scope, e));
+            out.push((make_id(src, &sub, &e), src.scope, e));
         }
     }
     out
@@ -329,7 +332,9 @@ pub fn uninstall(id: &str) -> Result<()> {
     let (_, scope, entry) = read_all()
         .into_iter()
         .find(|(eid, _, _)| eid == id)
-        .ok_or_else(|| Error::not_found("That program is no longer listed. Refresh the list."))?;
+        .ok_or_else(|| {
+            Error::not_found("That program changed or disappeared. Refresh the list.")
+        })?;
     let elevation = crate::elevation::query();
     if !may_launch(scope, elevation) {
         return Err(Error::refused(per_user_refusal(&entry.name, elevation)));
@@ -764,6 +769,19 @@ mod tests {
             f.parse(&format!("{}   /S  /x ", u.display())),
             launch(u, "/S  /x")
         );
+    }
+
+    #[test]
+    fn changed_uninstaller_needs_another_review() {
+        let source = &SOURCES[0];
+        let mut entry = Entry {
+            name: "Test".into(),
+            uninstall_string: "old.exe".into(),
+            ..Default::default()
+        };
+        let before = make_id(source, "Example", &entry);
+        entry.uninstall_string = "new.exe".into();
+        assert_ne!(make_id(source, "Example", &entry), before);
     }
 
     #[test]

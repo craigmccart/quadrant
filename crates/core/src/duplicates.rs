@@ -9,13 +9,15 @@ use std::io::Read;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use rayon::prelude::*;
 
 use crate::fsops::walk::{in_pool, par_walk_files, Tally};
-use crate::fsops::{is_cloud_placeholder, is_dir_attr, is_reparse, Protector, RemoveTarget};
+use crate::fsops::{
+    is_cloud_placeholder, is_dir_attr, is_reparse, FileIdentity, Protector, RemoveTarget,
+};
 use crate::largefiles::found_file;
 use crate::model::{DupGroup, DupScan, Progress};
 use crate::util::modified_unix;
@@ -225,7 +227,6 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Dup
     groups_in.truncate(cap);
 
     let protector = Protector::from_env();
-    let mut next_id = 0u32;
     let groups: Vec<DupGroup> = groups_in
         .into_iter()
         .enumerate()
@@ -241,21 +242,29 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Dup
             let files: Vec<_> = members
                 .iter()
                 .map(|&i| {
+                    if ctx.cancelled() {
+                        return Err(Error::Cancelled);
+                    }
                     let c = &cands[i];
-                    let f = found_file(next_id, &c.path, c.bytes, c.modified, &protector);
-                    next_id += 1;
-                    f
+                    let mut f = found_file(&c.path, c.bytes, c.modified, &protector);
+                    // A protected copy can be kept, never removed. It still
+                    // needs an identity to serve as the verified survivor.
+                    if f.protected {
+                        f.identity = crate::fsops::scan_identity(&c.path, c.bytes, c.modified);
+                    }
+                    Ok(f)
                 })
-                .collect();
-            DupGroup {
+                .collect::<Result<_>>()?;
+            Ok(DupGroup {
                 id: gi as u32,
                 bytes,
                 hash: hash.to_hex().as_str()[..16].to_string(),
+                digest: hash,
                 wasted_bytes: bytes * (files.len() as u64 - 1),
                 files,
-            }
+            })
         })
-        .collect();
+        .collect::<Result<_>>()?;
     ctx.step("Done", 1.0);
 
     Ok(DupScan {
@@ -270,6 +279,90 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Dup
     })
 }
 
+/// One copy which was left unticked. The scan and this check stay in Rust.
+#[derive(Debug)]
+pub(crate) struct RetainedCopy {
+    path: PathBuf,
+    identity: FileIdentity,
+    digest: blake3::Hash,
+}
+
+/// Re-read both files before removing a duplicate. A changed, locked or
+/// missing survivor makes the group ineligible, even after confirmation.
+fn verify_copy(
+    path: &Path,
+    identity: FileIdentity,
+    digest: blake3::Hash,
+    keep: bool,
+    ctx: &Ctx,
+) -> Option<File> {
+    use windows::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ};
+    let share = if keep {
+        FILE_SHARE_READ
+    } else {
+        FILE_SHARE_READ | FILE_SHARE_DELETE
+    };
+    let mut file = OpenOptions::new()
+        .read(true)
+        .share_mode(share.0)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN)
+        .open(path)
+        .ok()?;
+    let attrs = file.metadata().ok()?.file_attributes();
+    if is_reparse(attrs)
+        || is_dir_attr(attrs)
+        || is_cloud_placeholder(attrs)
+        || !identity.matches(&file)
+    {
+        return None;
+    }
+    let mut hasher = blake3::Hasher::new();
+    let mut buf = vec![0; 256 * 1024];
+    loop {
+        if ctx.cancelled() {
+            return None;
+        }
+        let count = file.read(&mut buf).ok()?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buf[..count]);
+    }
+    (hasher.finalize() == digest).then_some(file)
+}
+
+/// Keep the survivor open without write or delete sharing until the group
+/// finishes. Never lock more than one group, even for a large selection.
+#[derive(Default)]
+pub(crate) struct VerifiedCopy(Option<(Arc<RetainedCopy>, File)>);
+
+impl VerifiedCopy {
+    pub(crate) fn check(
+        &mut self,
+        target: &RemoveTarget,
+        ctx: &Ctx,
+    ) -> std::result::Result<Option<File>, String> {
+        let Some(keep) = &target.duplicate else {
+            return Ok(None);
+        };
+        if !self
+            .0
+            .as_ref()
+            .is_some_and(|(entry, _)| Arc::ptr_eq(entry, keep))
+        {
+            self.0 = None;
+            let file = verify_copy(&keep.path, keep.identity, keep.digest, true, ctx)
+                .ok_or("Could not verify the copy to keep. Scan again.")?;
+            self.0 = Some((keep.clone(), file));
+        }
+        let guard = target
+            .identity
+            .and_then(|identity| verify_copy(&target.path, identity, keep.digest, false, ctx))
+            .ok_or("Could not verify the duplicate. Scan again.")?;
+        Ok(Some(guard))
+    }
+}
+
 /// Turn file ids the UI sent back into removal targets, using the scan the
 /// app kept.
 ///
@@ -278,45 +371,40 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Dup
 /// `Error::NotFound`.
 pub fn removal_targets(scan: &DupScan, ids: &[u32]) -> Result<Vec<RemoveTarget>> {
     let wanted: HashSet<u32> = ids.iter().copied().collect();
-    let mut by_id = HashMap::new();
-    for g in &scan.groups {
-        for f in &g.files {
-            by_id.insert(f.id, f);
-        }
-    }
-    if let Some(missing) = wanted.iter().find(|id| !by_id.contains_key(id)) {
-        return Err(Error::not_found(format!(
-            "File {missing} is no longer in the results."
-        )));
-    }
-    for g in &scan.groups {
-        if !g.files.is_empty() && g.files.iter().all(|f| wanted.contains(&f.id)) {
-            return Err(Error::refused(format!(
-                "That would remove every copy of {}. At least one copy is always kept.",
-                g.files[0].name
-            )));
-        }
-    }
     let protector = Protector::from_env();
-    let mut seen = HashSet::new();
     let mut out = Vec::new();
-    for id in ids {
-        if !seen.insert(*id) {
+    for g in &scan.groups {
+        if !g.files.iter().any(|f| wanted.contains(&f.id)) {
             continue;
         }
-        let Some(f) = by_id.get(id) else { continue };
-        if f.protected || protector.is_protected(Path::new(&f.path)) {
-            return Err(Error::refused(format!(
-                "{} is in a protected system location",
-                f.name
-            )));
+        let keep = g.files.iter().filter(|f| !wanted.contains(&f.id))
+            .find_map(|f| Some(Arc::new(RetainedCopy {
+                path: PathBuf::from(&f.path),
+                identity: f.identity?,
+                digest: g.digest,
+            })))
+            .ok_or_else(|| Error::refused("Keep at least one verifiable copy in each set. Scan again if the files have changed."))?;
+        for f in g.files.iter().filter(|f| wanted.contains(&f.id)) {
+            if f.protected || protector.is_protected(Path::new(&f.path)) {
+                return Err(Error::refused(format!(
+                    "Quadrant cannot remove {}. It is protected or unavailable.",
+                    f.name
+                )));
+            }
+            out.push(RemoveTarget {
+                id: f.id,
+                path: PathBuf::from(&f.path),
+                bytes: f.bytes,
+                modified: f.modified,
+                identity: f.identity,
+                duplicate: Some(keep.clone()),
+            });
         }
-        out.push(RemoveTarget {
-            id: f.id,
-            path: PathBuf::from(&f.path),
-            bytes: f.bytes,
-            modified: f.modified,
-        });
+    }
+    if out.len() != wanted.len() {
+        return Err(Error::not_found(
+            "A file is no longer in the results. Scan again.",
+        ));
     }
     Ok(out)
 }
@@ -392,7 +480,7 @@ mod tests {
         assert!(matches!(removal_targets(&s, &all), Err(Error::Refused(_))));
         assert_eq!(removal_targets(&s, &all[1..]).expect("ok").len(), 2);
         assert!(matches!(
-            removal_targets(&s, &[12345]),
+            removal_targets(&s, &[u32::MAX]),
             Err(Error::NotFound(_))
         ));
 
@@ -402,6 +490,53 @@ mod tests {
             removal_targets(&protected, &[all[1]]),
             Err(Error::Refused(_))
         ));
+    }
+
+    #[test]
+    fn rechecks_changed_selected_and_retained_contents() {
+        for selected in [false, true] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            put(&dir.path().join("first.bin"), b"original");
+            put(&dir.path().join("renamed.bin"), b"original");
+            let s = scan(dir.path(), 1, &Ctx::none()).unwrap();
+            let files = &s.groups[0].files;
+            let targets = removal_targets(&s, &[files[0].id]).unwrap();
+            let changed = Path::new(&files[usize::from(!selected)].path);
+            let original_time = changed.metadata().unwrap().modified().unwrap();
+            put(changed, b"modified");
+            File::options()
+                .write(true)
+                .open(changed)
+                .unwrap()
+                .set_modified(original_time)
+                .unwrap();
+            let report = crate::fsops::remove_files(&targets, false, &Ctx::none());
+            assert_eq!(report.removed, 0);
+            assert_eq!(report.failed, 1);
+            assert!(files.iter().all(|f| Path::new(&f.path).exists()));
+        }
+    }
+
+    #[test]
+    fn verifies_and_keeps_survivor_and_skips_missing_one() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        for name in ["copy1", "copy2", "copy3"] {
+            put(&dir.path().join(name), b"original");
+        }
+        let s = scan(dir.path(), 1, &Ctx::none()).unwrap();
+        let files = &s.groups[0].files;
+        let ids = [files[0].id, files[1].id];
+        let targets = removal_targets(&s, &ids).unwrap();
+        let keep = Path::new(&files[2].path);
+        let moved = dir.path().join("moved");
+        std::fs::rename(keep, &moved).unwrap();
+        let skipped = crate::fsops::remove_files(&targets, false, &Ctx::none());
+        assert_eq!(skipped.failed, 2);
+        assert_eq!(skipped.removed, 0);
+        std::fs::rename(&moved, keep).unwrap();
+        let report = crate::fsops::remove_files(&targets, false, &Ctx::none());
+        assert_eq!(report.removed_ids, ids);
+        assert_eq!(std::fs::read(keep).unwrap(), b"original");
     }
 
     #[test]

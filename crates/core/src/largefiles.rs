@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::os::windows::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -17,6 +17,10 @@ use crate::{Ctx, Error, Result};
 /// The most files a scan returns. `LargeScan::total_count` still counts all.
 pub const MAX_RESULTS: usize = 2000;
 
+/// The web view can still hold a reference from an earlier scan. Never restart
+/// at row zero when a new scan is installed in the app state.
+static NEXT_FILE_ID: AtomicU32 = AtomicU32::new(1);
+
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Candidate {
     bytes: u64,
@@ -26,14 +30,19 @@ struct Candidate {
 
 /// Fill in the display fields shared by large files and duplicates.
 pub(crate) fn found_file(
-    id: u32,
     path: &Path,
     bytes: u64,
     modified: Option<i64>,
     protector: &Protector,
 ) -> FoundFile {
+    let identity = if protector.is_protected(path) {
+        None
+    } else {
+        crate::fsops::scan_identity(path, bytes, modified)
+    };
     FoundFile {
-        id,
+        id: NEXT_FILE_ID.fetch_add(1, Ordering::Relaxed),
+        identity,
         path: path.to_string_lossy().into_owned(),
         name: path
             .file_name()
@@ -46,7 +55,7 @@ pub(crate) fn found_file(
         bytes,
         modified,
         kind: file_kind(path).to_string(),
-        protected: protector.is_protected(path),
+        protected: identity.is_none(),
     }
 }
 
@@ -114,9 +123,12 @@ fn scan_capped(root: &Path, min_bytes: u64, cap: usize, ctx: &Ctx) -> Result<Lar
     kept.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.path.cmp(&b.path)));
     let files: Vec<FoundFile> = kept
         .iter()
-        .enumerate()
-        .map(|(i, c)| found_file(i as u32, &c.path, c.bytes, c.modified, &protector))
+        .take_while(|_| !ctx.cancelled())
+        .map(|c| found_file(&c.path, c.bytes, c.modified, &protector))
         .collect();
+    if ctx.cancelled() {
+        return Err(Error::Cancelled);
+    }
     let total_count = count.load(Ordering::Relaxed);
     Ok(LargeScan {
         root: root.to_string_lossy().into_owned(),
@@ -143,7 +155,7 @@ pub fn removal_targets(scan: &LargeScan, ids: &[u32]) -> Result<Vec<RemoveTarget
             .ok_or_else(|| Error::not_found("That file is no longer in the results."))?;
         if f.protected || protector.is_protected(Path::new(&f.path)) {
             return Err(Error::refused(format!(
-                "{} is in a protected system location",
+                "Quadrant cannot remove {}. It is protected or unavailable.",
                 f.name
             )));
         }
@@ -153,6 +165,8 @@ pub fn removal_targets(scan: &LargeScan, ids: &[u32]) -> Result<Vec<RemoveTarget
                 path: PathBuf::from(&f.path),
                 bytes: f.bytes,
                 modified: f.modified,
+                identity: f.identity,
+                duplicate: None,
             });
         }
     }
@@ -215,7 +229,7 @@ mod tests {
         let targets = removal_targets(&s, &[id, id]).expect("targets");
         assert_eq!(targets.len(), 1);
         assert!(matches!(
-            removal_targets(&s, &[999]),
+            removal_targets(&s, &[u32::MAX]),
             Err(Error::NotFound(_))
         ));
 
@@ -228,13 +242,43 @@ mod tests {
 
         let win = crate::util::expand_env("%SystemRoot%").expect("SystemRoot");
         s.files.push(found_file(
-            77,
             &win.join("explorer.exe"),
             1,
             None,
             &Protector::from_env(),
         ));
         assert!(s.files.last().is_some_and(|f| f.protected));
-        assert!(matches!(removal_targets(&s, &[77]), Err(Error::Refused(_))));
+        assert!(matches!(
+            removal_targets(&s, &[s.files.last().expect("protected").id]),
+            Err(Error::Refused(_))
+        ));
+    }
+
+    #[test]
+    fn stale_id_and_same_size_replacement_are_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("photo.bin");
+        write(&file, 100);
+        let original_time = file.metadata().unwrap().modified().unwrap();
+        let first = scan(dir.path(), 1, &Ctx::none()).unwrap();
+        let id = first.files[0].id;
+        let second = scan(dir.path(), 1, &Ctx::none()).unwrap();
+        assert!(matches!(
+            removal_targets(&second, &[id]),
+            Err(Error::NotFound(_))
+        ));
+        std::fs::rename(&file, dir.path().join("old.bin")).unwrap();
+        write(&file, 100);
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(original_time)
+            .unwrap();
+        let targets = removal_targets(&first, &[id]).unwrap();
+        let report = remove_files(&targets, false, &Ctx::none());
+        assert_eq!(report.removed, 0);
+        assert_eq!(report.failures[0].reason, "Changed since the scan");
+        assert!(file.exists());
     }
 }

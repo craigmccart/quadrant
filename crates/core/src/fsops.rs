@@ -111,6 +111,26 @@ pub(crate) fn key_strictly_inside(inner: &[String], outer: &[String]) -> bool {
 
 // ── Protected locations ──────────────────────────────────────────────────────
 
+/// Protect installed weights and unfinished downloads, including another
+/// user's standard profile when a scan is running with administrator rights.
+fn model_location(key: &[String]) -> bool {
+    key.windows(4)
+        .any(|w| w == ["appdata", "local", "quadrant", "models"])
+        || (key.windows(2).any(|w| w == ["quadrant", "models"])
+            && crate::local_ai::model_dir()
+                .ok()
+                .and_then(|dir| path_key(&dir))
+                .is_none_or(|root| key_starts_with(key, &root)))
+}
+
+fn protect_model(path: &Path) -> Result<(), DeleteError> {
+    if path_key(path).is_some_and(|key| model_location(&key)) {
+        Err(DeleteError::Refused("Remove the local model in Settings"))
+    } else {
+        Ok(())
+    }
+}
+
 /// The system folders Quadrant never removes anything from, read once so a
 /// loop over thousands of files does not re-read the environment each time.
 pub(crate) struct Protector {
@@ -157,7 +177,7 @@ impl Protector {
         {
             return true;
         }
-        self.roots.iter().any(|r| key_starts_with(&key, r))
+        self.roots.iter().any(|r| key_starts_with(&key, r)) || model_location(&key)
     }
 }
 
@@ -170,9 +190,60 @@ pub fn is_protected(path: &Path) -> bool {
 
 // ── Deleting through a handle ────────────────────────────────────────────────
 
+/// Seconds alone cannot distinguish a file that has been replaced or rewritten
+/// between a scan and a confirmation. Keep the native file ID and exact times.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FileIdentity {
+    volume: u32,
+    index: u64,
+    created: u64,
+    written: u64,
+}
+
+impl FileIdentity {
+    fn from_raw(info: &BY_HANDLE_FILE_INFORMATION) -> Self {
+        let pair = |hi: u32, lo: u32| (u64::from(hi) << 32) | u64::from(lo);
+        let ticks = |t: FILETIME| pair(t.dwHighDateTime, t.dwLowDateTime);
+        Self {
+            volume: info.dwVolumeSerialNumber,
+            index: pair(info.nFileIndexHigh, info.nFileIndexLow),
+            created: ticks(info.ftCreationTime),
+            written: ticks(info.ftLastWriteTime),
+        }
+    }
+
+    pub(crate) fn matches(self, file: &std::fs::File) -> bool {
+        use std::os::windows::io::AsRawHandle;
+        let mut raw = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: file owns the handle for the call and raw is writable.
+        unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut raw) }.is_ok()
+            && self == Self::from_raw(&raw)
+    }
+}
+
+/// Read attributes only for files being returned for review. Do not allow a
+/// lossy path, unavailable identity, or changed file to become a removal target.
+pub(crate) fn scan_identity(
+    path: &Path,
+    bytes: u64,
+    modified: Option<i64>,
+) -> Option<FileIdentity> {
+    path.to_str()?;
+    let (_, info) = inspect(path).ok()?;
+    (info.identity.index != 0
+        && !is_dir_attr(info.attrs)
+        && !is_reparse(info.attrs)
+        && !is_cloud_placeholder(info.attrs)
+        && info.bytes == bytes
+        && info.modified == modified
+        && path_key(path)? == path_key(&info.final_path)?)
+    .then_some(info.identity)
+}
+
 /// What an entry looked like through the handle we are about to delete with.
 #[derive(Debug, Clone)]
 pub(crate) struct HandleInfo {
+    identity: FileIdentity,
     pub attrs: u32,
     pub bytes: u64,
     pub created: Option<i64>,
@@ -324,12 +395,14 @@ where
     unsafe { GetFileInformationByHandle(handle.0, &mut raw) }
         .map_err(|_| DeleteError::Io(io::Error::last_os_error()))?;
     let info = HandleInfo {
+        identity: FileIdentity::from_raw(&raw),
         attrs: raw.dwFileAttributes,
         bytes: ((raw.nFileSizeHigh as u64) << 32) | raw.nFileSizeLow as u64,
         created: filetime_unix(raw.ftCreationTime),
         modified: filetime_unix(raw.ftLastWriteTime),
         final_path: final_path(handle.0).map_err(DeleteError::Io)?,
     };
+    protect_model(&info.final_path)?;
     check(&info).map_err(DeleteError::Refused)?;
 
     // Prefer the extended form: it ignores the read-only flag and removes the
@@ -394,6 +467,7 @@ fn inspect(path: &Path) -> io::Result<(OwnedHandle, HandleInfo)> {
     unsafe { GetFileInformationByHandle(handle.0, &mut raw) }
         .map_err(|_| io::Error::last_os_error())?;
     let info = HandleInfo {
+        identity: FileIdentity::from_raw(&raw),
         attrs: raw.dwFileAttributes,
         bytes: ((raw.nFileSizeHigh as u64) << 32) | raw.nFileSizeLow as u64,
         created: filetime_unix(raw.ftCreationTime),
@@ -420,6 +494,7 @@ where
     F: FnOnce(&HandleInfo) -> Result<(), &'static str>,
 {
     let (handle, info) = inspect(path).map_err(DeleteError::Io)?;
+    protect_model(&info.final_path)?;
     check(&info).map_err(DeleteError::Refused)?;
     let real = plain_path(&info.final_path);
     if !shell_safe(&real) {
@@ -489,6 +564,8 @@ pub struct RemoveTarget {
     pub bytes: u64,
     /// Modified time at scan time, Unix seconds. Same rule as `bytes`.
     pub modified: Option<i64>,
+    pub(crate) identity: Option<FileIdentity>,
+    pub(crate) duplicate: Option<std::sync::Arc<crate::duplicates::RetainedCopy>>,
 }
 
 const MAX_FAILURES: usize = 50;
@@ -509,6 +586,7 @@ pub fn remove_files(targets: &[RemoveTarget], to_recycle_bin: bool, ctx: &Ctx) -
     };
     let protector = Protector::from_env();
     let total = targets.len().max(1) as f32;
+    let mut retained = crate::duplicates::VerifiedCopy::default();
     for (i, t) in targets.iter().enumerate() {
         if ctx.cancelled() {
             break;
@@ -519,7 +597,13 @@ pub fn remove_files(targets: &[RemoveTarget], to_recycle_bin: bool, ctx: &Ctx) -
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         ctx.step(format!("Removing {name}"), i as f32 / total);
-        match remove_one(t, to_recycle_bin, &protector) {
+        let result = retained.check(t, ctx).and_then(|_guard| {
+            if ctx.cancelled() {
+                return Err("Stopped before removal".to_string());
+            }
+            remove_one(t, to_recycle_bin, &protector)
+        });
+        match result {
             Ok(()) => {
                 report.removed += 1;
                 if to_recycle_bin {
@@ -554,7 +638,7 @@ fn remove_one(t: &RemoveTarget, to_recycle_bin: bool, protector: &Protector) -> 
     }
     let meta = std::fs::symlink_metadata(&t.path).map_err(|e| io_reason(&e))?;
     let attrs = std::os::windows::fs::MetadataExt::file_attributes(&meta);
-    if meta.is_dir() || is_dir_attr(attrs) || is_reparse(attrs) {
+    if meta.is_dir() || is_dir_attr(attrs) || is_reparse(attrs) || is_cloud_placeholder(attrs) {
         return Err(NOT_PLAIN.into());
     }
     if meta.len() != t.bytes || crate::util::modified_unix(&meta) != t.modified {
@@ -566,13 +650,17 @@ fn remove_one(t: &RemoveTarget, to_recycle_bin: bool, protector: &Protector) -> 
     // different file. Both routes run the same checks again through a handle
     // opened without following links, on the real path it resolved to.
     let check = |info: &HandleInfo| {
-        if is_dir_attr(info.attrs) || is_reparse(info.attrs) {
+        if is_dir_attr(info.attrs) || is_reparse(info.attrs) || is_cloud_placeholder(info.attrs) {
             return Err(NOT_PLAIN);
         }
         if protector.is_protected(&info.final_path) {
             return Err(PROTECTED);
         }
-        if info.bytes != t.bytes || info.modified != t.modified {
+        if info.bytes != t.bytes
+            || info.modified != t.modified
+            || Some(info.identity) != t.identity
+            || path_key(&info.final_path) != path_key(&t.path)
+        {
             return Err(CHANGED);
         }
         Ok(())
@@ -647,6 +735,8 @@ mod tests {
             path: path.to_path_buf(),
             bytes: meta.len(),
             modified: crate::util::modified_unix(&meta),
+            identity: inspect(path).ok().map(|(_, info)| info.identity),
+            duplicate: None,
         }
     }
 
@@ -662,6 +752,17 @@ mod tests {
         }
         assert!(is_protected(Path::new(r"C:\")));
         assert!(is_protected(Path::new(r"D:\pagefile.sys")));
+        assert!(is_protected(Path::new(
+            r"C:\Users\Sample\AppData\Local\Quadrant\models\model.gguf"
+        )));
+        assert!(protect_model(Path::new(
+            r"D:\Profiles\Sample\AppData\Local\Quadrant\MODELS\model.part"
+        ))
+        .is_err());
+        assert!(protect_model(Path::new(
+            r"D:\Profiles\Sample\AppData\Local\Quadrant\models-old\model.gguf"
+        ))
+        .is_ok());
         assert!(is_protected(Path::new(r"C:\HIBERFIL.SYS")));
         assert!(is_protected(Path::new(r"E:\$Recycle.Bin\S-1-5\file.txt")));
         assert!(is_protected(Path::new(r"C:\System Volume Information\x")));
@@ -715,6 +816,8 @@ mod tests {
             path: sub.clone(),
             bytes: 0,
             modified: None,
+            identity: None,
+            duplicate: None,
         }];
         if make_junction(&link, outside.path()) {
             more.push(RemoveTarget {
@@ -722,6 +825,8 @@ mod tests {
                 path: link.clone(),
                 bytes: 0,
                 modified: None,
+                identity: None,
+                duplicate: None,
             });
         }
         let report = remove_files(&more, false, &Ctx::none());
@@ -742,6 +847,8 @@ mod tests {
             path: win.join("win.ini"),
             bytes: 0,
             modified: None,
+            identity: None,
+            duplicate: None,
         };
         let report = remove_files(&[t], false, &Ctx::none());
         assert_eq!(report.removed, 0);

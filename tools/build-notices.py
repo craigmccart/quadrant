@@ -44,6 +44,8 @@ def build():
 
     add("Quadrant", ROOT / "LICENSE")
     add("Lucide and Feather", ROOT / "ui/img/LICENSE-Lucide.txt")
+    add("llama.cpp (CPU runtime)", ROOT / "tools/notices/llama.cpp.txt")
+    add("Qwen2.5 Instruct (optional model)", ROOT / "tools/notices/qwen2.5.txt")
     for path in sorted((ROOT / "ui/fonts").glob("LICENSE-*.txt")):
         add(path.stem.removeprefix("LICENSE-"), path)
 
@@ -63,6 +65,12 @@ def build():
             elif name.startswith("webview2-com") and p["license"] == "MIT":
                 # wravery/webview2-rs, edc2caf886175ccaebe86078c9cfe1ae2a187328.
                 files = [ROOT / "tools/notices/webview2-rs.txt"]
+            elif name in {"llama-cpp-2", "llama-cpp-sys-2"} and p["version"] == "0.1.161":
+                # utilityai/llama-cpp-rs, e7af607ebd5ec2932709ef918c17cca2f9b0fce4, MIT option.
+                files = [ROOT / "tools/notices/llama-cpp-rs.txt"]
+            elif name == "find_cuda_helper" and p["license"] == "MIT OR Apache-2.0":
+                # Rust-GPU/Rust-CUDA, build dependency only, Apache 2.0 option.
+                files = [ROOT / "tools/notices/find_cuda_helper.txt"]
             else:
                 raise ValueError(f"Review missing notice for {name}")
         for path in sorted(files):

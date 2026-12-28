@@ -20,6 +20,7 @@ use quadrant_core::{
 };
 
 use crate::state::AppState;
+use quadrant_core::{assistant, diagnostics, local_ai};
 
 type Shared<'a> = State<'a, Arc<AppState>>;
 
@@ -192,10 +193,20 @@ pub async fn health_check(
 ) -> Cmd<HealthReport> {
     let st = state.inner().clone();
     let cancel = st.begin("health");
+    let rev = lock(&st.evidence).0;
     let progress = emitter(&app, "health");
     blocking(move || {
         let report = health::run(options.unwrap_or_default(), &Ctx::new(&progress, &cancel))?;
+        let mut data = lock(&st.evidence);
+        if data.0 != rev {
+            return Err(Error::Cancelled);
+        }
         *lock(&st.junk) = Some(report.junk.clone());
+        data.1.security = None;
+        data.1.startup = None;
+        data.1.junk = None;
+        data.1.privacy = None;
+        data.1.health = Some(report.clone());
         Ok(report)
     })
     .await
@@ -219,6 +230,7 @@ pub async fn clean_scan(
 ) -> Cmd<CleanScan> {
     let st = state.inner().clone();
     let task = area_task(area);
+    let rev = lock(&st.evidence).0;
     let cancel = st.begin(task);
     let progress = emitter(&app, task);
     blocking(move || {
@@ -227,8 +239,15 @@ pub async fn clean_scan(
             options.unwrap_or_default(),
             &Ctx::new(&progress, &cancel),
         )?;
+        let mut data = lock(&st.evidence);
+        if data.0 != rev {
+            return Err(Error::Cancelled);
+        }
         if area == Area::Junk {
             *lock(&st.junk) = Some(scan.clone());
+            data.1.junk = Some(scan.clone());
+        } else {
+            data.1.privacy = Some(scan.clone());
         }
         Ok(scan)
     })
@@ -258,6 +277,7 @@ pub async fn clean_run(
             options.unwrap_or_default(),
             &Ctx::new(&progress, &cancel),
         )?;
+        st.invalidate();
         history::record_clean(area_task(area), &report);
         Ok(report)
     })
@@ -340,6 +360,7 @@ pub async fn large_remove(
         if let Some(scan) = lock(&st.large).as_mut() {
             scan.files.retain(|f| !report.removed_ids.contains(&f.id));
         }
+        st.invalidate();
         history::record_removal("large", "Large files", &report);
         Ok(report)
     })
@@ -396,6 +417,7 @@ pub async fn dup_remove(
             scan.groups.retain(|g| g.files.len() > 1);
             scan.wasted_bytes = scan.groups.iter().map(|g| g.wasted_bytes).sum();
         }
+        st.invalidate();
         history::record_removal("duplicates", "Duplicate files", &report);
         Ok(report)
     })
@@ -405,14 +427,27 @@ pub async fn dup_remove(
 // ── Startup, programs, tasks, network, security ──────────────────────────────
 
 #[tauri::command]
-pub async fn startup_list() -> Cmd<Vec<StartupItem>> {
-    blocking(|| Ok(startup::list())).await
+pub async fn startup_list(state: Shared<'_>) -> Cmd<Vec<StartupItem>> {
+    let st = state.inner().clone();
+    let rev = lock(&st.evidence).0;
+    blocking(move || {
+        let results = startup::list();
+        let mut data = lock(&st.evidence);
+        if data.0 != rev {
+            return Err(Error::Cancelled);
+        }
+        data.1.startup = Some((quadrant_core::util::now_unix(), results.clone()));
+        Ok(results)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn startup_set(id: String, enabled: bool) -> Cmd<Vec<StartupItem>> {
+pub async fn startup_set(state: Shared<'_>, id: String, enabled: bool) -> Cmd<Vec<StartupItem>> {
+    let st = state.inner().clone();
     blocking(move || {
         startup::set_enabled(&id, enabled)?;
+        st.invalidate();
         Ok(startup::list())
     })
     .await
@@ -424,8 +459,10 @@ pub async fn programs_list() -> Cmd<Vec<Program>> {
 }
 
 #[tauri::command]
-pub async fn program_uninstall(id: String) -> Cmd<()> {
-    blocking(move || programs::uninstall(&id)).await
+pub async fn program_uninstall(state: Shared<'_>, id: String) -> Cmd<()> {
+    blocking(move || programs::uninstall(&id)).await?;
+    state.invalidate();
+    Ok(())
 }
 
 #[tauri::command]
@@ -434,9 +471,11 @@ pub async fn tasks_list() -> Cmd<Vec<TaskItem>> {
 }
 
 #[tauri::command]
-pub async fn task_set(path: String, enabled: bool) -> Cmd<Vec<TaskItem>> {
+pub async fn task_set(state: Shared<'_>, id: String, enabled: bool) -> Cmd<Vec<TaskItem>> {
+    let st = state.inner().clone();
     blocking(move || {
-        tasks::set_enabled(&path, enabled)?;
+        tasks::set_enabled(&id, enabled)?;
+        st.invalidate();
         tasks::list()
     })
     .await
@@ -448,8 +487,19 @@ pub async fn network_list() -> Cmd<Vec<Connection>> {
 }
 
 #[tauri::command]
-pub async fn security_checks() -> Cmd<Vec<SecurityCheck>> {
-    blocking(|| Ok(security::checks())).await
+pub async fn security_checks(state: Shared<'_>) -> Cmd<Vec<SecurityCheck>> {
+    let st = state.inner().clone();
+    let rev = lock(&st.evidence).0;
+    blocking(move || {
+        let results = security::checks();
+        let mut data = lock(&st.evidence);
+        if data.0 != rev {
+            return Err(Error::Cancelled);
+        }
+        data.1.security = Some((quadrant_core::util::now_unix(), results.clone()));
+        Ok(results)
+    })
+    .await
 }
 
 // ── Windows pages and folders ────────────────────────────────────────────────
@@ -485,8 +535,10 @@ pub async fn ai_status(endpoint: String) -> Cmd<AiStatus> {
 
 #[tauri::command]
 pub async fn ai_summarise(state: Shared<'_>, endpoint: String, model: String) -> Cmd<String> {
-    let scan = lock(&state.junk).clone();
+    let st = state.inner().clone();
     blocking(move || {
+        let _guard = assistant_guard(&st)?;
+        let scan = lock(&st.junk).clone();
         let scan = scan.ok_or_else(|| Error::msg("Run a junk scan first, then ask for advice."))?;
         ai::summarise(&scan, &endpoint, &model)
     })
@@ -498,4 +550,106 @@ pub async fn ai_summarise(state: Shared<'_>, endpoint: String, model: String) ->
 #[tauri::command]
 pub async fn history() -> Cmd<History> {
     blocking(|| Ok(history::load())).await
+}
+
+// The web view can ask about evidence. It cannot send a model URL, supply
+// measurements, or turn a response into a command.
+fn assistant_guard(st: &AppState) -> quadrant_core::Result<MutexGuard<'_, ()>> {
+    match st.assistant_busy.try_lock() {
+        Ok(g) => Ok(g),
+        Err(std::sync::TryLockError::WouldBlock) => Err(Error::msg(
+            "Wait for the current check or model operation to finish.",
+        )),
+        Err(std::sync::TryLockError::Poisoned(p)) => Ok(p.into_inner()),
+    }
+}
+
+#[tauri::command]
+pub fn forget_results(state: Shared<'_>) {
+    state.invalidate()
+}
+
+#[tauri::command]
+pub async fn diagnose(app: AppHandle, state: Shared<'_>) -> Cmd<diagnostics::DiagnosticReport> {
+    let st = state.inner().clone();
+    let progress = emitter(&app, "diagnose");
+    blocking(move || {
+        let _guard = assistant_guard(&st)?;
+        let cancel = st.begin("diagnose");
+        let rev = {
+            let mut data = lock(&st.evidence);
+            data.1.performance = None;
+            data.0
+        };
+        let report = diagnostics::run(&Ctx::new(&progress, &cancel))?;
+        let mut data = lock(&st.evidence);
+        if data.0 != rev {
+            return Err(Error::Cancelled);
+        }
+        data.1.performance = Some(report.clone());
+        Ok(report)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn local_model_status(state: Shared<'_>) -> Cmd<local_ai::ModelStatus> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let _guard = assistant_guard(&st)?;
+        local_ai::status()
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn local_model_download(app: AppHandle, state: Shared<'_>) -> Cmd<local_ai::ModelStatus> {
+    let st = state.inner().clone();
+    let progress = emitter(&app, "local_ai");
+    blocking(move || {
+        let _guard = assistant_guard(&st)?;
+        let flag = st.begin("local_ai");
+        let status = local_ai::download(&Ctx::new(&progress, &flag))?;
+        st.invalidate();
+        Ok(status)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn local_model_remove(state: Shared<'_>) -> Cmd<local_ai::ModelStatus> {
+    let st = state.inner().clone();
+    blocking(move || {
+        let _guard = assistant_guard(&st)?;
+        let status = local_ai::remove()?;
+        st.invalidate();
+        Ok(status)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn assistant_ask(
+    app: AppHandle,
+    state: Shared<'_>,
+    question: assistant::Question,
+) -> Cmd<assistant::Answer> {
+    let st = state.inner().clone();
+    let progress = emitter(&app, "local_ai");
+    blocking(move || {
+        let _guard = assistant_guard(&st)?;
+        let flag = st.begin("local_ai");
+        let ctx = Ctx::new(&progress, &flag);
+        let (rev, mut snapshot) = lock(&st.evidence).clone();
+        let now = quadrant_core::util::now_unix();
+        snapshot.expire(now);
+        let answer = assistant::respond(&question, &snapshot, &ctx, |prompt| {
+            local_ai::infer(prompt, &ctx)
+        })?;
+        if lock(&st.evidence).0 != rev || ctx.cancelled() {
+            return Err(Error::Cancelled);
+        }
+        Ok(answer)
+    })
+    .await
 }

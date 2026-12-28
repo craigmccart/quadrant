@@ -125,8 +125,23 @@ jobs:
             exit 1
           fi
 
+      - name: Locate LLVM for the local CPU runtime
+        shell: pwsh
+        run: |
+          $llvm = Join-Path $env:ProgramFiles "LLVM\bin"
+          if (!(Test-Path -LiteralPath (Join-Path $llvm "libclang.dll"))) {
+            throw "libclang.dll is required for the local CPU runtime"
+          }
+          "LIBCLANG_PATH=$llvm" >> $env:GITHUB_ENV
+          "CMAKE_BUILD_PARALLEL_LEVEL=4" >> $env:GITHUB_ENV
+          cmake --version
+
       - name: cargo build --release
-        run: cargo build --release --locked -p quadrant
+        env:
+          LLAMA_STATIC_CRT: "1"
+          CMAKE_MSVC_RUNTIME_LIBRARY: MultiThreaded
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-Ctarget-feature=+crt-static"
+        run: cargo build --target x86_64-pc-windows-msvc --release -p quadrant --locked
 
       # Checksum line in sha256sum format: 64 lowercase hex characters, two
       # spaces, the file name, one LF. printf writes the bytes exactly, with
@@ -135,7 +150,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          cp target/release/Quadrant.exe dist/Quadrant.exe
+          cp target/x86_64-pc-windows-msvc/release/Quadrant.exe dist/Quadrant.exe
           cd dist
           hash="$(sha256sum Quadrant.exe | cut -d ' ' -f 1)"
           if [[ ! "$hash" =~ ^[0-9a-f]{64}$ ]]; then
