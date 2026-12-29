@@ -38,7 +38,6 @@ $KitRoles = [ordered]@{
     'uninstall-quoted'                  = 'expected'
     'uninstall-unquoted'                = 'expected'
     'uninstall-expand'                  = 'refused'
-    'decoy-program-exe'                 = 'decoy'
     'decoy-program-files-quadrant'      = 'decoy'
     'decoy-program-files-quadrant-test' = 'decoy'
     'decoy-app-schtasks'                = 'decoy'
@@ -121,6 +120,19 @@ namespace QuadrantKit {
 
         [DllImport("user32.dll")]
         static extern bool SetProcessDPIAware();
+
+        [DllImport("user32.dll")]
+        static extern IntPtr GetShellWindow();
+
+        [DllImport("user32.dll")]
+        static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
+
+        public static int ShellPid() {
+            int pid;
+            IntPtr shell = GetShellWindow();
+            if (shell == IntPtr.Zero || GetWindowThreadProcessId(shell, out pid) == 0) { return 0; }
+            return pid;
+        }
 
         const uint GENERIC_READ = 0x80000000;
         const uint GENERIC_WRITE = 0x40000000;
@@ -338,8 +350,39 @@ function Test-KitElevated {
     return $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
+# Group membership alone can say "standard" for a restricted high-integrity
+# token. Check all three fields returned by TokenSummary, including unknowns.
+function Test-KitPassToken {
+    param(
+        [Parameter(Mandatory)][ValidateSet('Standard', 'Admin')][string]$Mode,
+        [string]$Token
+    )
+    if ($Mode -eq 'Standard') {
+        return $Token -cmatch '\Aelevated=no; tokenType=(Default|Limited); integrity=Medium\z'
+    }
+    return $Token -cmatch '\Aelevated=yes; tokenType=(Default|Full); integrity=High\z'
+}
+
 function Get-KitUserSid {
     return [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+}
+
+# Use the actual desktop shell, not the first process named explorer. Give
+# the logon command time to find it when the desktop is still starting.
+function Get-KitDesktopToken {
+    param([switch]$Wait)
+    $desktopProcessId = [QuadrantKit.Native]::ShellPid()
+    for ($i = 0; $Wait -and -not $desktopProcessId -and $i -lt 20; $i++) {
+        Start-Sleep -Milliseconds 500
+        $desktopProcessId = [QuadrantKit.Native]::ShellPid()
+    }
+    if (-not $desktopProcessId) { return 'unknown (desktop unavailable)' }
+    $shell = Get-Process -Id $desktopProcessId -ErrorAction SilentlyContinue
+    if (-not $shell -or $shell.ProcessName -ne 'explorer' -or
+        $shell.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId) {
+        return 'unknown (unexpected desktop process)'
+    }
+    return [QuadrantKit.Native]::TokenSummary($desktopProcessId)
 }
 
 function Show-KitMessage {
@@ -362,21 +405,49 @@ function Save-KitJson {
     [System.IO.File]::WriteAllText($Path, $json, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-# The WebView2 runtime version, or $null. A missing, empty or 0.0.0.0 value
-# means not installed.
+function Test-KitMicrosoftSignature {
+    param($Signature)
+    return ($Signature.Status -eq 'Valid' -and
+        $Signature.SignerCertificate.Subject -match '(^|,\s*)O=Microsoft Corporation(,|$)')
+}
+
+# Sandbox can have a stale registration even when another version exists
+# on disk. Check the registered version and loader path together. Never
+# repair the registry here or silently pick a different runtime directory.
 function Get-KitWebView2 {
     $client = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
-    $keys = @(
-        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$client",
-        "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$client",
-        "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$client"
-    )
-    foreach ($k in $keys) {
-        $pv = $null
-        try { $pv = (Get-ItemProperty -LiteralPath $k -Name pv -ErrorAction Stop).pv } catch { $pv = $null }
-        if ($pv -and ($pv -ne '0.0.0.0')) {
-            return [pscustomobject]@{ Version = $pv; Key = $k }
+    $roots = [ordered]@{
+        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate' = [Environment]::GetFolderPath('ProgramFilesX86')
+        'HKLM:\SOFTWARE\Microsoft\EdgeUpdate' = [Environment]::GetFolderPath('ProgramFiles')
+        'HKCU:\SOFTWARE\Microsoft\EdgeUpdate' = [Environment]::GetFolderPath('LocalApplicationData')
+    }
+    foreach ($root in $roots.Keys) {
+        $key = "$root\Clients\$client"
+        $registration = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
+        if (-not $registration) { continue }
+        $pv = $registration.pv
+        $location = $roots[$root] + '\Microsoft\EdgeWebView\Application'
+        $directory = "$location\$pv"
+        $state = Get-ItemProperty -LiteralPath "$root\ClientState\$client" -ErrorAction SilentlyContinue
+        if ($pv -isnot [string] -or $pv -notmatch '\A[1-9][0-9]*(\.[0-9]+){3}\z' -or
+            $registration.location -ne $location -or $state.pv -ne $pv -or $state.EBWebView -ne $directory) {
+            Write-KitLog ('WebView2 registration and runtime path do not agree at ' + $key) 'WARN'
+            return $null
         }
+        foreach ($name in @('msedgewebview2.exe', 'EBWebView\x64\EmbeddedBrowserWebView.dll')) {
+            $path = Join-Path $directory $name
+            $file = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+            if (-not $file -or $file.VersionInfo.ProductVersion -ne $pv) {
+                Write-KitLog ('Missing or wrong WebView2 version at ' + $path) 'WARN'
+                return $null
+            }
+            $signature = Get-AuthenticodeSignature -LiteralPath $path -ErrorAction Stop
+            if (-not (Test-KitMicrosoftSignature $signature)) {
+                Write-KitLog ('Could not verify the Microsoft signature at ' + $path) 'WARN'
+                return $null
+            }
+        }
+        return [pscustomobject]@{ Version = $pv; Key = $key; Directory = $directory }
     }
     return $null
 }

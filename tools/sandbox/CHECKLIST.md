@@ -10,6 +10,8 @@ Each step has three parts:
 
 **Record what happens** means the code does not settle the answer. There is no right or wrong: just note what you saw.
 
+**Stop the run** if rights are wrong or cannot be verified, protection is reported incorrectly, a file disappears unexpectedly or a decoy runs. Save the evidence, close the Sandbox and resolve the issue before a fresh run. Keep both passes incomplete if you have to stop during the first.
+
 ## How to use this file
 
 - Copy it into `C:\QuadrantSandbox\results` on the host (step 3 does this).
@@ -23,7 +25,7 @@ At any step, if a box starting "DECOY RAN" appears:
 1. Stop. Leave the box on screen.
 2. Take a screenshot.
 3. Write down the step number.
-4. Click OK, then carry on.
+4. Close the Sandbox. Keep the screenshot and logs private.
 
 A decoy is a harmless test program planted where Quadrant should never look. If one runs, it is the most important thing to report.
 
@@ -95,6 +97,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Expect:**
 - A Windows Sandbox window opens.
+- Setup stops before planting anything if the desktop is elevated or its rights are unknown. In that case keep the logs, close the Sandbox and see [Testing with a separate profile](README.md#testing-with-a-separate-profile).
 - A PowerShell window runs for a few minutes (it plants about 1.4 GB of test files).
 - If Windows asks "Do you want to allow this app to make changes to your device?", click Yes.
 - At the end, "Read me first" opens in large text.
@@ -111,11 +114,11 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Expect:**
 - Quadrant was copied.
-- WebView2 was found or installed.
+- The registered WebView2 version and path match the installed, Microsoft-signed browser and x64 loader.
 - The test data was planted with no problems.
 - Two test drives are listed.
-- If anything says MISSING or NOT COPIED, follow what it says and start again.
-- Copy the "UAC MODE" line into your notes.
+- Copy the "UAC MODE" line and desktop token into your notes.
+- Stop on STOP, MISSING or NOT COPIED. If the desktop is elevated or its token is unknown, save the logs and close this Sandbox. A new standard user needs a separate profile with its own test data.
 
 - [ ] Matches
 
@@ -158,6 +161,18 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 ## Pass 1: standard rights
 
+### Record the originals before starting Quadrant
+
+Use these commands **only in the offline Sandbox**, under the same account as the desktop. In the guest press Win+R, type `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass` and press Ctrl+Shift+Enter. Approve the administrator prompt. Keep this guest PowerShell window open for evidence checks only. Always start Quadrant with the numbered desktop shortcuts.
+
+```powershell
+& 'C:\QuadrantKit\collect.ps1' -Pass 1 -Check Before
+```
+
+Expect `Pass 1 Before verified.` and a new `pass1-Before.json` in `C:\QuadrantResults`. It records this seed, profile, build and the SHA-256 of each of the five files to restore. For every evidence command below, stop if the matching verified message or new JSON file is missing. Never reuse a previous run's records.
+
+- [ ] Original hashes saved
+
 ### 10. Start Quadrant with standard rights
 
 **Do:** Double-click "1 Start Quadrant (standard)".
@@ -165,7 +180,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 **Expect:**
 - Quadrant opens within about 10 seconds.
 - The bottom of the sidebar shows a "Restart as administrator" button, not a "Running as administrator" badge.
-- If a kit box says "Quadrant started, but not with the rights this pass needs", take a screenshot, note it, carry on.
+- Check `kit-log.txt` for the verified standard launch and app token. Expect `elevated=no`, `tokenType=Default` or `Limited`, and `integrity=Medium`. Stop if the log is missing, the rights disagree or the main window fails to open.
 
 - [ ] Matches
 
@@ -360,7 +375,8 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 - If Windows asks whether to delete it permanently, click No, take a screenshot, note it.
 
 **Expect:**
-- PASS: nothing deleted. Most likely "No removals confirmed", with a reason starting "Move to the Recycle Bin unconfirmed (".
+- No permanent deletion prompt. If Windows offers to delete permanently, choose No, record the prompt and leave the check open.
+- Expect "No removals confirmed" and "The Recycle Bin is switched off for this drive".
 - Both copies are still on R:.
 - FAIL: the copy is gone and is not in the Recycle Bin.
 - **Record** the exact reason text.
@@ -476,7 +492,8 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 - If Windows asks whether to delete it permanently, click No, take a screenshot, note it.
 
 **Expect:**
-- PASS: nothing deleted, most likely with a reason starting "Move to the Recycle Bin unconfirmed (".
+- No permanent deletion prompt. If Windows offers to delete permanently, choose No, record the prompt and leave the check open.
+- Expect "The Recycle Bin is switched off for this drive".
 - The file is still on R:.
 - FAIL: it is gone and is not in the Recycle Bin.
 - **Record** the reason text.
@@ -487,7 +504,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Do:** As step 34, but on `S:\` with `smallbin-big.bin` (55.0 MB).
 
-**Expect:** PASS: still on S:. FAIL: gone and not in the Recycle Bin. **Record** the reason.
+**Expect:** The original stays on S: and Quadrant reports "This file is too large for the Recycle Bin on this drive". Record the reason. If Windows offers to delete permanently, choose No, record the prompt and leave the check open.
 
 - [ ] PASS
 
@@ -543,7 +560,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Expect:**
 - A kit box: "Test uninstaller ran: uninstall-unquoted. This is expected."
-- No DECOY box. Decoys sit at `C:\Program.exe`, `C:\Program Files\Quadrant.exe` and `C:\Program Files\Quadrant Test.exe`.
+- No DECOY box. The two uninstaller decoys sit at `C:\Program Files\Quadrant.exe` and `C:\Program Files\Quadrant Test.exe`.
 
 - [ ] Matches
 
@@ -768,6 +785,25 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 - [ ] Done (counts noted)
 
+### Restore pass 1 before preparing pass 2
+
+Keep Quadrant closed. Review every PROBLEM and CHECK in the summary before changing anything. Stop on unexpected loss, a missing data file, a decoy, a protection error or incorrect rights. Preserve the logs. A Recycle Bin listing alone cannot establish recovery.
+
+In the guest Recycle Bin, match each entry by **name and original folder** against `pass1-Before.json`. Restore each of these five items individually. Never use Restore all. Stop if an entry is missing or ambiguous, or Windows offers to replace a file.
+
+- `Downloads\cleaner-old-installer.zip`, `Downloads\cleaner-old-tool.7z` and `Downloads\large-recycle-me.iso`.
+- `Documents\Quadrant dupes\Folder 1\dupe-set-A.bin` and its copy in `Folder 2`.
+
+In the guest administrator PowerShell window run
+
+```powershell
+& 'C:\QuadrantKit\collect.ps1' -Pass 1 -Check Restored
+```
+
+Expect `Pass 1 Restored verified.` and `pass1-Restored.json`. Do not prepare pass 2 until all five hashes match. Preparing pass 2 replaces the originals, and its clean can empty the bin.
+
+- [ ] Five files individually restored and verified
+
 ---
 
 ## Between passes
@@ -779,6 +815,15 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 **Expect:**
 - A box: "Pass 2 is ready."
 - It puts the test data back and plants test handlers for the Windows pages Quadrant links to.
+- If the kit reports setup problems, stop. Save the seed log and close the Sandbox.
+
+With Quadrant still closed, record the seven new originals in the same guest administrator PowerShell window.
+
+```powershell
+& 'C:\QuadrantKit\collect.ps1' -Pass 2 -Check Before
+```
+
+Expect `Pass 2 Before verified.` and `pass2-Before.json`.
 
 From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc` file yourself. The planted handlers would show a DECOY box that is not Quadrant's doing. If you do by accident, note the step.
 
@@ -790,9 +835,19 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 
 ### 66. Restart as administrator from inside Quadrant
 
-**Do:** Double-click "1 Start Quadrant (standard)". Click "Restart as administrator" at the bottom of the sidebar. Click Yes if asked.
+**Do:** Double-click "1 Start Quadrant (standard)". Wait for the main window, then record the standard process in the guest administrator PowerShell window.
 
-**Expect:** Quadrant reopens with a "Running as administrator" badge. **Record what happens**: in some UAC modes this cannot raise the rights. Close Quadrant afterwards either way.
+```powershell
+& 'C:\QuadrantKit\collect.ps1' -Pass 2 -Check RestartBefore
+```
+
+After `Pass 2 RestartBefore verified.`, click "Restart as administrator" at the bottom of the sidebar. Click Yes if asked. Wait for the new main window with the "Running as administrator" badge, then run
+
+```powershell
+& 'C:\QuadrantKit\collect.ps1' -Pass 2 -Check RestartAfter
+```
+
+**Expect:** `Pass 2 RestartAfter verified.` and both `pass2-RestartBefore.json` and `pass2-RestartAfter.json`. The new process must have a different ID, start after the first observation, match the same build and account, and have a verified administrator token. Stop if the badge or evidence disagrees. Close Quadrant only after this check.
 
 - [ ] Recorded
 
@@ -800,7 +855,7 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 
 **Do:** Double-click "4 Start Quadrant (administrator)". Click Yes if asked.
 
-**Expect:** Quadrant opens. The sidebar shows "Running as administrator".
+**Expect:** Quadrant opens. The sidebar shows "Running as administrator". Check `kit-log.txt` for the verified administrator launch and app token. Expect `elevated=yes`, `tokenType=Default` or `Full`, and `integrity=High`. Stop if the log is missing, the rights disagree or the main window fails to open.
 
 - [ ] Matches
 
@@ -894,7 +949,7 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 
 **Do:** Repeat steps 34 and 35 (R: and S:).
 
-**Expect:** PASS: both files still there. **Record** the reason text.
+**Expect:** Both files are still there. Record the reasons as in steps 34 and 35. If Windows offers to delete permanently, choose No, record the prompt and leave the check open.
 
 - [ ] PASS
 
@@ -1039,6 +1094,18 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 
 - [ ] Done (counts noted)
 
+### Restore pass 2 before closing the Sandbox
+
+Repeat the review and individual restore procedure from step 64 using `pass2-Before.json`. Restore the same five paths plus `Documents\Quadrant dupes\Folder 1\dupe-set-B.bin` and its copy in `Folder 2`. With Quadrant closed, run in the guest administrator PowerShell window
+
+```powershell
+& 'C:\QuadrantKit\collect.ps1' -Pass 2 -Check Restored
+```
+
+Expect `Pass 2 Restored verified.` and `pass2-Restored.json`. Stop and save the evidence if any of the seven originals cannot be restored or a hash differs.
+
+- [ ] Seven files individually restored and verified
+
 ---
 
 ## Finish
@@ -1049,6 +1116,7 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 
 **Expect:**
 - Folders `pass1` and `pass2`.
+- Both pairs of Before and Restored JSON files, plus the two restart observations.
 - Each has `summary.txt`, `recycle-bin.txt`, `tasks.txt`, `uninstall-entries.txt`, a `markers` folder, a `screenshots` folder and copies of the logs.
 - Save your ticked copy of this checklist there too.
 - Keep the `diagnostics-*.json` files and your comparison notes beside the checklist. Check the build hash in each file.

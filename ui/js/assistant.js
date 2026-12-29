@@ -64,7 +64,7 @@ export function modelControl(settings = false) {
     const restoreFocus = host.contains(document.activeElement);
     const copy = h("div",{class:"model-copy"});
     const available = model?.available && !app.isElevated;
-    const ready = available && model.installed && model.verified;
+    const verified = available && model.installed && model.verified;
     let action;
     if (transfer) {
       copy.append(h("strong",{class:"model-progress"},"Preparing local model"));
@@ -75,8 +75,9 @@ export function modelControl(settings = false) {
     } else if (!available) {
       copy.append(h("strong",null,"Built-in guidance"),
         h("p",null,app.isElevated ? "Open with standard rights to use the local model." : "The model is unavailable on this PC. You can still ask about your results."));
-    } else if (ready) {
-      copy.append(h("strong",null,"Local AI ready"),h("p",null,model.model + " · " + bytes(model.bytes) + " · Works offline"));
+    } else if (verified) {
+      // File verification cannot tell us whether inference will fit in memory.
+      copy.append(h("strong",null,"Local model installed"),h("p",null,model.model + " · " + bytes(model.bytes)));
       if (settings) action = button("Remove model",{size:"sm",disabled:questionBusy || anyBusy(),onClick:()=>install(true)});
     } else {
       const needed = model.bytes + 64 * 1024 * 1024;
@@ -84,7 +85,7 @@ export function modelControl(settings = false) {
       copy.append(h("strong",null,model.installed ? "Model needs replacing" : "Optional local AI"),
         h("p",null,model.model+" · "+bytes(model.bytes)+" from "+model.source),
         h("p",null,model.installed ? "The file failed verification. Remove it before downloading again." : short ? "There is not enough free space for this model." :
-          "Needs "+bytes(needed)+" free. Questions and scan results stay on this PC."));
+          "Needs "+bytes(needed)+" free. Quadrant processes questions on this PC."));
       action = button(model.installed ? "Remove model" : "Download model",{
         size:"sm", disabled:(!model.installed && short) || questionBusy || anyBusy(), icon:model.installed ? "trash" : "plug", onClick:()=>install(model.installed)
       });
@@ -263,7 +264,7 @@ export function mountAssistant(launcher) {
         actions.append(action);
         if(a.page==="system")actions.append(button("Check performance",{size:"sm",onClick:()=>view("system",{...params,run:true})}));
       }
-      const source=a.fallback?"Model unavailable · Built-in guidance":a.modelUsed?"Local AI · Checked against app data":"Built-in guidance";
+      const source=a.fallback?"Model unavailable for this question · Built-in guidance":a.modelUsed?"Local AI · Checked against app data":"Built-in guidance";
       entry.append(h("p",{class:"ask-answer"},a.text),h("p",{class:"ask-detail"},a.detail),actions,
         h("small",{class:"ask-source"},source,a.at?" · "+when(a.at):""));
       entry.scrollIntoView({block:"nearest"});

@@ -77,11 +77,13 @@ pub(crate) fn path_key(path: &Path) -> Option<Vec<String>> {
             Prefix::Disk(d) | Prefix::VerbatimDisk(d) => {
                 format!("{}:", (d as char).to_ascii_lowercase())
             }
-            Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => format!(
-                r"\\{}\{}",
-                server.to_string_lossy().to_lowercase(),
-                share.to_string_lossy().to_lowercase()
-            ),
+            Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
+                format!(
+                    r"\\{}\{}",
+                    server.to_str()?.to_lowercase(),
+                    share.to_str()?.to_lowercase()
+                )
+            }
             _ => return None,
         },
         _ => return None,
@@ -92,7 +94,7 @@ pub(crate) fn path_key(path: &Path) -> Option<Vec<String>> {
     let mut key = vec![volume];
     for c in comps {
         match c {
-            Component::Normal(name) => key.push(name.to_string_lossy().to_lowercase()),
+            Component::Normal(name) => key.push(name.to_str()?.to_lowercase()),
             _ => return None,
         }
     }
@@ -358,12 +360,14 @@ fn wide_for_open(path: &Path) -> Vec<u16> {
             }
         })
         .collect();
-    let s = String::from_utf16_lossy(&raw);
     let mut out: Vec<u16> = Vec::with_capacity(raw.len() + 8);
-    if clean && !s.starts_with(r"\\?\") && !s.starts_with(r"\\.\") {
-        if let Some(rest) = s.strip_prefix(r"\\") {
+    let slash = u16::from(b'\\');
+    let device = raw.starts_with(&[slash, slash, u16::from(b'?'), slash])
+        || raw.starts_with(&[slash, slash, u16::from(b'.'), slash]);
+    if clean && !device {
+        if raw.starts_with(&[slash, slash]) {
             out.extend(r"\\?\UNC\".encode_utf16());
-            out.extend(rest.encode_utf16());
+            out.extend_from_slice(&raw[2..]);
         } else {
             out.extend(r"\\?\".encode_utf16());
             out.extend(raw.iter().copied());
@@ -376,17 +380,27 @@ fn wide_for_open(path: &Path) -> Vec<u16> {
 }
 
 fn final_path(handle: HANDLE) -> io::Result<PathBuf> {
+    handle_path(handle, FILE_NAME_NORMALIZED)
+}
+
+fn handle_path(
+    handle: HANDLE,
+    flags: windows::Win32::Storage::FileSystem::GETFINALPATHNAMEBYHANDLE_FLAGS,
+) -> io::Result<PathBuf> {
     let mut buf = vec![0u16; 1024];
     loop {
         // SAFETY: the handle is open for the duration of the call and the
         // buffer is a valid, writable slice whose length is passed with it.
-        let n =
-            unsafe { GetFinalPathNameByHandleW(handle, &mut buf, FILE_NAME_NORMALIZED) } as usize;
+        let n = unsafe { GetFinalPathNameByHandleW(handle, &mut buf, flags) } as usize;
         if n == 0 {
             return Err(io::Error::last_os_error());
         }
         if n < buf.len() {
-            return Ok(PathBuf::from(String::from_utf16_lossy(&buf[..n])));
+            // A replacement character could name a different file when the
+            // Shell reopens this path. Refuse names we cannot preserve.
+            return String::from_utf16(&buf[..n])
+                .map(PathBuf::from)
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, ODD_NAME));
         }
         if buf.len() >= 65_536 {
             return Err(io::Error::other("path too long"));
@@ -528,10 +542,11 @@ where
     let (handle, info) = inspect(path).map_err(DeleteError::Io)?;
     protect_model(&info.final_path)?;
     check(&info).map_err(DeleteError::Refused)?;
-    let real = plain_path(&info.final_path);
+    let real = plain_path(&info.final_path).ok_or(DeleteError::Refused(ODD_NAME))?;
     if !shell_safe(&real) {
         return Err(DeleteError::Refused(ODD_NAME));
     }
+    recycle::check_bin(handle.0, info.bytes).map_err(DeleteError::Refused)?;
     let result = recycle::move_to_bin(&real);
     drop(handle);
     // A missing source alone cannot prove the destination.
@@ -542,14 +557,14 @@ where
 
 /// `\\?\C:\x` as `C:\x` and `\\?\UNC\server\share` as `\\server\share`: the
 /// form the shell accepts.
-fn plain_path(path: &Path) -> PathBuf {
-    let s = path.to_string_lossy();
+fn plain_path(path: &Path) -> Option<PathBuf> {
+    let s = path.to_str()?;
     if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
-        PathBuf::from(format!(r"\\{rest}"))
+        Some(PathBuf::from(format!(r"\\{rest}")))
     } else if let Some(rest) = s.strip_prefix(r"\\?\") {
-        PathBuf::from(rest)
+        Some(PathBuf::from(rest))
     } else {
-        path.to_path_buf()
+        Some(path.to_path_buf())
     }
 }
 
@@ -824,7 +839,7 @@ mod tests {
             return;
         }
         // Volumes with short names disabled may return the original name.
-        let short = plain_path(Path::new(&String::from_utf16(&out[..len]).unwrap()));
+        let short = plain_path(Path::new(&String::from_utf16(&out[..len]).unwrap())).unwrap();
         let alias = short.join("same.bin");
         let (_, real) = inspect(&path).unwrap();
         assert!(same_reviewed_path(&alias, &real.final_path));
@@ -948,6 +963,23 @@ mod tests {
         let result = remove_one(&target(1, &via_link), true, &protector);
         assert_eq!(result, Err("Protected system location".to_string()));
         assert!(precious.exists());
+    }
+
+    #[test]
+    fn a_malformed_name_cannot_resolve_to_a_replacement_character() {
+        use std::ffi::OsString;
+        use std::os::windows::ffi::OsStringExt;
+        for prefix in [r"C:\data\", r"\\server\share\", r"\\?\C:\data\"] {
+            let mut units: Vec<_> = prefix.encode_utf16().collect();
+            units.push(0xd800);
+            let bad = PathBuf::from(OsString::from_wide(&units));
+            assert!(path_key(&bad).is_none());
+            assert!(plain_path(&bad).is_none());
+            assert_eq!(wide_for_open(&bad), [units, vec![0]].concat());
+            let valid = PathBuf::from(format!("{prefix}\u{fffd}"));
+            assert!(path_key(&valid).is_some());
+            assert!(plain_path(&valid).is_some());
+        }
     }
 
     #[test]

@@ -16,7 +16,9 @@
 
 param(
     [ValidateSet('1', '2')]
-    [string]$Pass = '1'
+    [string]$Pass = '1',
+    [ValidateSet('Collect', 'Before', 'Restored', 'RestartBefore', 'RestartAfter')]
+    [string]$Check = 'Collect'
 )
 
 # Guard: this kit only runs inside Windows Sandbox. There is no override.
@@ -27,13 +29,118 @@ if (($env:USERNAME -ne 'WDAGUtilityAccount') -or ($env:USERPROFILE -ne 'C:\Users
 
 . 'C:\QuadrantKit\common.ps1'
 Set-KitLog 'kit-log.txt'
-Write-KitLog ('==== collect.ps1 -Pass ' + $Pass)
+Write-KitLog ('==== collect.ps1 -Pass ' + $Pass + ' -Check ' + $Check)
 
 $state = Read-KitJson $KitStatePath
 if (-not $state) {
     Write-KitLog 'C:\QuadrantTest\state.json is missing, so there is nothing to check against.' 'PROBLEM'
     Show-KitMessage "The kit's state file is missing, so results cannot be checked.`r`n`r`nSee C:\QuadrantResults\setup-log.txt and seed-log.txt." -Warning
     exit 1
+}
+
+# A new seed replaces the original files. Never compare across passes.
+function Test-KitSameRun {
+    param($Before, $After)
+    return ($Before -and $After -and $Before.pass -eq $After.pass -and
+        $Before.seededAtUtc -eq $After.seededAtUtc -and $Before.userSid -eq $After.userSid -and
+        $Before.sha256 -eq $After.sha256)
+}
+
+function Test-KitRestored {
+    param($Before, $After)
+    if (-not (Test-KitSameRun $Before $After) -or $Before.check -ne 'Before' -or
+        $After.check -ne 'Restored' -or $Before.files.Count -ne $After.files.Count) { return $false }
+    $expectedCount = if ($After.pass -eq '1') { 5 } else { 7 }
+    if ($After.files.Count -ne $expectedCount) { return $false }
+    for ($i = 0; $i -lt $expectedCount; $i++) {
+        $file = $After.files[$i]
+        if ($file.path -ne $Before.files[$i].path -or $file.sha256 -notmatch '\A[0-9a-f]{64}\z' -or
+            $file.sha256 -ne $Before.files[$i].sha256) { return $false }
+    }
+    return $true
+}
+
+# Only hash the fixed dummy files in this profile. Never read paths from
+# saved evidence or follow a directory link. Restoration itself is manual.
+function Get-KitRecoveryHashes {
+    $paths = @('Downloads\cleaner-old-installer.zip', 'Downloads\cleaner-old-tool.7z', 'Downloads\large-recycle-me.iso')
+    $sets = @('A')
+    if ($Pass -eq '2') { $sets += 'B' }
+    foreach ($set in $sets) {
+        foreach ($n in 1, 2) { $paths += "Documents\Quadrant dupes\Folder $n\dupe-set-$set.bin" }
+    }
+    foreach ($relative in $paths) {
+        $path = Join-Path $env:USERPROFILE $relative
+        for ($dir = [IO.FileInfo]::new($path).Directory; $dir; $dir = $dir.Parent) {
+            if (-not $dir.Exists -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw ('Missing or redirected test folder: ' + $dir.FullName)
+            }
+        }
+        $facts = [QuadrantKit.Native]::Facts($path)
+        if (-not $facts.Exists -or $facts.IsDirectory -or $facts.IsReparse) { throw ('Invalid test file: ' + $path) }
+        $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash
+        if (-not $hash) { throw ('Could not hash ' + $path) }
+        [pscustomobject]@{ path = $relative; sha256 = $hash }
+    }
+}
+
+function Test-KitRestart {
+    param($Before, $After)
+    return ((Test-KitSameRun $Before $After) -and $After.pass -eq '2' -and
+        $Before.check -eq 'RestartBefore' -and $After.check -eq 'RestartAfter' -and
+        $Before.processId -gt 0 -and $After.processId -gt 0 -and $Before.processId -ne $After.processId -and
+        $Before.observedTicks -gt 0 -and $After.startedTicks -gt $Before.observedTicks -and
+        (Test-KitPassToken -Mode Standard -Token $Before.token) -and
+        (Test-KitPassToken -Mode Admin -Token $After.token))
+}
+
+# These observations must not move markers or screenshots, or create the
+# pass folder used by the normal collection shortcut.
+if ($Check -ne 'Collect') {
+    $ErrorActionPreference = 'Stop'
+    try {
+        if (-not (Test-KitElevated) -or -not (Test-KitPassToken -Mode Admin -Token ([QuadrantKit.Native]::TokenSummary($PID))) -or
+            $state.userSid -ne (Get-KitUserSid) -or $state.handlersPlanted -isnot [bool] -or
+            $state.handlersPlanted -ne ($Pass -eq '2') -or -not $state.seededAtUtc -or @($state.problems).Count) {
+            throw 'Wrong collector rights, profile or seed.'
+        }
+        $prefix = Join-Path $KitResults ('pass' + $Pass + '-')
+        $record = [ordered]@{
+            pass = $Pass; check = $Check; seededAtUtc = $state.seededAtUtc
+            userSid = $state.userSid; sha256 = Get-KitVerifiedHash
+            observedTicks = [datetime]::UtcNow.Ticks
+        }
+        $apps = @(Get-Process -Name Quadrant -ErrorAction SilentlyContinue)
+        if ($Check -in 'Before', 'Restored') {
+            if ($apps.Count) { throw 'Close Quadrant before checking the files.' }
+            $record.files = @(Get-KitRecoveryHashes)
+            if ($Check -eq 'Restored' -and -not (Test-KitRestored (Read-KitJson ($prefix + 'Before.json')) $record)) {
+                throw 'The restored files do not match this pass and its original SHA-256 hashes.'
+            }
+        } else {
+            if ($Pass -ne '2' -or $apps.Count -ne 1) { throw 'Step 66 needs one running copy of Quadrant in pass 2.' }
+            $app = $apps[0]
+            $record.processId = $app.Id
+            $record.startedTicks = $app.StartTime.ToUniversalTime().Ticks
+            $record.token = [QuadrantKit.Native]::TokenSummary($app.Id)
+            $owner = Invoke-CimMethod -InputObject (Get-CimInstance Win32_Process -Filter "ProcessId=$($app.Id)") -MethodName GetOwnerSid
+            $mode = if ($Check -eq 'RestartBefore') { 'Standard' } else { 'Admin' }
+            if ($owner.Sid -ne $record.userSid -or $app.Path -ne $KitExe -or $app.MainWindowTitle -ne 'Quadrant' -or
+                $app.SessionId -ne [Diagnostics.Process]::GetCurrentProcess().SessionId -or $app.HasExited -or
+                -not (Test-KitPassToken -Mode $mode -Token $record.token)) {
+                throw ('Could not verify the ' + $mode + ' process, owner and token.')
+            }
+            if ($Check -eq 'RestartAfter' -and -not (Test-KitRestart (Read-KitJson ($prefix + 'RestartBefore.json')) $record)) {
+                throw 'A new administrator process after the standard observation was not verified.'
+            }
+        }
+        $record | ConvertTo-Json -Depth 4 | Out-File -LiteralPath ($prefix + $Check + '.json') -NoClobber -Encoding UTF8
+        Write-KitLog ('Pass ' + $Pass + ' ' + $Check + ' verified.')
+        exit 0
+    } catch {
+        Write-KitLog ('STOP. ' + $_.Exception.Message) 'PROBLEM'
+        exit 1
+    }
 }
 
 $passDir = Join-Path $KitResults ('pass' + $Pass)
@@ -83,6 +190,16 @@ foreach ($p in @(Get-Process -Name 'Quadrant' -ErrorAction SilentlyContinue)) {
 
 # ---------------------------------------------------------------- Recycle Bin
 
+# $I describes a deleted item. Only its paired $R file contains the data.
+# A matching size still needs the separate restore and hash comparison.
+function Get-KitPayloadIssue {
+    param($Facts, [long]$Size)
+    if (-not $Facts.Exists) { return 'Data file missing or unreadable' }
+    if ($Facts.IsReparse -or $Facts.IsDirectory) { return 'Expected a regular data file' }
+    if ($Facts.Size -ne $Size) { return 'Data file size differs from the metadata' }
+    return $null
+}
+
 # Read the $I files directly: each holds the original path, size and time of
 # one recycled item. Version 2 (Windows 10 and later) stores the path length
 # first; version 1 a fixed 260-character path.
@@ -95,29 +212,32 @@ function Get-KitBinEntries {
         foreach ($f in @(Get-ChildItem -LiteralPath $dir -Force -Filter '$I*' -ErrorAction SilentlyContinue)) {
             try {
                 $b = [System.IO.File]::ReadAllBytes($f.FullName)
-                if ($b.Length -lt 26) { continue }
+                if ($b.Length -lt 26) { throw 'Truncated Recycle Bin record.' }
                 $ver = [BitConverter]::ToInt64($b, 0)
                 $size = [BitConverter]::ToInt64($b, 8)
                 $deleted = [DateTime]::FromFileTimeUtc([BitConverter]::ToInt64($b, 16))
-                if (($ver -ge 2) -and ($b.Length -ge 28)) {
+                if ($ver -eq 2) {
                     $chars = [BitConverter]::ToInt32($b, 24)
-                    $len = [Math]::Min(($chars * 2), ($b.Length - 28))
-                    $orig = [System.Text.Encoding]::Unicode.GetString($b, 28, $len)
-                } else {
+                    if ($chars -le 0 -or $chars * 2 -gt $b.Length - 28) { throw 'Invalid Recycle Bin path length.' }
+                    $orig = [System.Text.Encoding]::Unicode.GetString($b, 28, $chars * 2)
+                } elseif ($ver -eq 1) {
                     $orig = [System.Text.Encoding]::Unicode.GetString($b, 24, [Math]::Min(520, ($b.Length - 24)))
-                }
+                } else { throw 'Unknown Recycle Bin record version.' }
                 $z = $orig.IndexOf([char]0)
                 if ($z -ge 0) { $orig = $orig.Substring(0, $z) }
                 $rName = '$R' + $f.Name.Substring(2)
+                $data = [QuadrantKit.Native]::Facts((Join-Path $dir $rName))
                 [void]$out.Add([pscustomobject]@{
                         Drive       = $d
                         Original    = $orig
                         Size        = $size
                         DeletedUtc  = $deleted
                         InfoFile    = $f.FullName
-                        DataPresent = (Test-Path -LiteralPath (Join-Path $dir $rName))
+                        DataPresent = ($data.Exists -and -not $data.IsReparse -and -not $data.IsDirectory)
+                        PayloadIssue = Get-KitPayloadIssue $data $size
                     })
             } catch {
+                Add-KitResult 'CHECK' ('Unreadable Recycle Bin metadata: ' + $f.FullName)
                 Write-KitLog ('Could not read ' + $f.FullName + ': ' + $_.Exception.Message) 'WARN'
             }
         }
@@ -130,7 +250,11 @@ foreach ($v in @($state.vhds)) { if ($v.letter) { $drives += ('' + $v.letter) } 
 $binAll = @(Get-KitBinEntries -Drives $drives -Sid $state.userSid)
 $binSince = @($binAll | Where-Object { $_.DeletedUtc -ge $seeded.AddMinutes(-1) })
 $binByPath = @{}
-foreach ($e in $binSince) { $binByPath[$e.Original.ToLowerInvariant()] = $e }
+foreach ($e in $binSince) {
+    $key = $e.Original.ToLowerInvariant()
+    if ($binByPath.ContainsKey($key)) { $e.PayloadIssue = 'Multiple records for this path' }
+    $binByPath[$key] = $e
+}
 
 $binLines = New-Object System.Collections.ArrayList
 [void]$binLines.Add('Recycle Bin, read from the $I files on ' + ($drives -join ', '))
@@ -140,6 +264,7 @@ foreach ($e in ($binAll | Sort-Object -Property DeletedUtc)) {
     $mark = ' '
     if ($e.DeletedUtc -ge $seeded.AddMinutes(-1)) { $mark = '*' }
     [void]$binLines.Add(('{0} {1}  {2,14:N0} bytes  {3}  data file present: {4}' -f $mark, $e.DeletedUtc.ToLocalTime().ToString('yyyy-MM-dd HH:mm:ss'), $e.Size, $e.Original, $e.DataPresent))
+    if ($e.PayloadIssue) { [void]$binLines.Add('    ' + $e.PayloadIssue + ' (' + $e.InfoFile + ')') }
 }
 [void]$binLines.Add('')
 [void]$binLines.Add('Recycle Bin as File Explorer lists it')
@@ -221,10 +346,12 @@ foreach ($p in @($state.plants)) {
             }
         }
         'recycled' {
-            if (-not $present -and $inBin) {
-                Add-KitResult 'OK' ($name + ': in the Recycle Bin, as expected.')
+            if ($inBin -and $inBin.PayloadIssue) {
+                Add-KitResult 'PROBLEM' ($name + ': ' + $inBin.PayloadIssue + '. Recovery unverified.')
+            } elseif (-not $present -and $inBin -and $inBin.DataPresent) {
+                Add-KitResult 'OK' ($name + ': matching Recycle Bin metadata and data file size. Restore and compare the hash separately.')
             } elseif (-not $present) {
-                Add-KitResult 'PROBLEM' ($name + ': gone and not in the Recycle Bin. It should have been recycled, not deleted for good.')
+                Add-KitResult 'PROBLEM' ($name + ': original missing and no verified Recycle Bin data file. Recovery unverified.')
             } else {
                 Add-KitResult 'CHECK' ($name + ': still there. Expected in the Recycle Bin. Was this step done?')
             }

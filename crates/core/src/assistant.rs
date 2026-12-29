@@ -725,7 +725,11 @@ fn answer_for(topic: Topic, s: &str, data: &Evidence, target: Option<&str>) -> A
                 a.at = Some(at);
                 if let Some(c) = checks.iter().filter(|c| requested.is_none_or(|id| c.id == id)).min_by_key(|c| severity(c.status)) {
                     a.text = format!("{}: {}.", c.label, c.summary.trim_end_matches('.'));
-                    a.detail = if c.status == Status::Unknown { "Quadrant could not verify this setting. Check it in Windows Security.".into() } else { c.detail.clone() };
+                    a.detail = if c.status == Status::Unknown {
+                        "Quadrant could not verify this setting. Check it in Windows before relying on the result.".into()
+                    } else {
+                        c.detail.clone()
+                    };
                     a.target = Some(c.id.clone());
                     a.page = Some("security");
                     return a;

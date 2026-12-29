@@ -196,6 +196,11 @@ fn speed_pillar(startup: &[StartupItem], sys: &SystemOverview) -> Pillar {
 
     // One reading warrants a closer look. It cannot tell us which app
     // caused a slowdown or whether the load was sustained.
+    let score = to_score(penalty);
+    let status = match status_for(score) {
+        Status::Good if high_memory.is_some() => Status::Attention,
+        other => other,
+    };
     let (headline, caption, page, action) = match high_memory {
         Some(used) => (
             used,
@@ -214,12 +219,11 @@ fn speed_pillar(startup: &[StartupItem], sys: &SystemOverview) -> Pillar {
             "Review startup",
         ),
     };
-    let score = to_score(penalty);
     Pillar {
         id: "speed".into(),
         label: "Speed".into(),
         score,
-        status: status_for(score),
+        status,
         headline,
         caption: caption.into(),
         facts,
@@ -547,6 +551,17 @@ mod tests {
             item.enabled = false;
         }
         assert_eq!(speed_pillar(&items, &system(60, 40, 1)).score, 100);
+    }
+
+    #[test]
+    fn high_memory_alone_is_worth_review_even_with_a_good_speed_score() {
+        assert_eq!(speed_pillar(&[], &system(60, 85, 1)).status, Status::Good);
+        let p = speed_pillar(&[], &system(60, 86, 1));
+        assert_eq!(p.score, 85);
+        assert_eq!(p.status, Status::Attention);
+        assert_eq!(p.page, "system");
+        let worse = speed_pillar(&startup_items(20), &system(60, 93, 1));
+        assert_eq!(worse.status, Status::Problem);
     }
 
     #[test]

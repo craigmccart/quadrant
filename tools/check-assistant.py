@@ -124,10 +124,27 @@ def check(browser, url):
     button("Stop download").click()
     chat.get_by_text("Download stopped", exact=False).wait_for()
     button("Download model").click()
-    chat.get_by_text("Local AI ready").wait_for()
+    installed = chat.locator(".model-control strong")
+    expect(installed).to_have_text("Local model installed")
+    # A verified file can still fail to load, for example when memory is low.
+    page.evaluate("""async () => {
+      const {api} = await import('./js/api.js');
+      const ask = api.assistantAsk;
+      api.assistantAsk = async question => {
+        api.assistantAsk = ask;
+        if (!question.useModel) throw Error("Expected local model request");
+        return {...await ask({...question, useModel:false}), fallback:true};
+      };
+    }""")
+    ask("What's using my RAM?")
+    expect(last.locator(".ask-source")).to_contain_text("Model unavailable for this question · Built-in guidance")
+    expect(installed).to_have_text("Local model installed")
+    expect(chat.locator(".model-control")).not_to_contain_text("ready")
+    page.screenshot(path=shots / "fallback.png")
     ask("How do I change the model?")
-    assert "Local AI" in last.inner_text()
+    expect(last.locator(".ask-source")).to_contain_text("Local AI · Checked against app data")
     last.get_by_role("button", name="Review in Settings").click()
+    expect(active.locator(".model-control strong")).to_have_text("Local model installed")
     button("Remove model").click()
     page.locator(".dialog").get_by_role("button", name="Remove model").click()
     button("Download model").wait_for()
@@ -174,7 +191,7 @@ def check(browser, url):
         expect(button("Run Health Check")).to_be_enabled()
         page.close()
     assert not errors, errors
-    print("Pass: 8 layouts, keyboard, inert input, guided reviews, stale and ambiguous results, confirmation, diagnostics, model setup, cancel, retry, removal, limited space, elevated, unsupported, damaged and failed setup (Edge mock).")
+    print("Pass: 8 layouts, keyboard, inert input, guided reviews, stale and ambiguous results, confirmation, diagnostics, model setup, cancel, retry, inference fallback and recovery, removal, limited space, elevated, unsupported, damaged and failed setup (Edge mock).")
 
 
 if __name__ == "__main__":
