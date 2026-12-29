@@ -339,16 +339,13 @@ Invoke-KitStep 'Build marker programs' {
     }
 }
 
-# Copies of the marker programs where a test needs them. The decoys sit where
-# a careless search would find them: beside Quadrant.exe, and at each place
-# Windows would try first for an unquoted "C:\Program Files\Quadrant Test
-# Unquoted\uninstall.exe".
+# Keep executable decoys beside the test app or specific to the dummy
+# uninstaller. A drive-root decoy can also be started by Windows services.
 $Placements = @(
     @{ role = 'uninstall-peruser'; path = (Join-Path $Local 'Programs\Quadrant Test PerUser\uninstall.exe') },
     @{ role = 'uninstall-quoted'; path = 'C:\Program Files\Quadrant Test Quoted\uninstall.exe' },
     @{ role = 'uninstall-unquoted'; path = 'C:\Program Files\Quadrant Test Unquoted\uninstall.exe' },
     @{ role = 'uninstall-expand'; path = 'C:\Program Files\Quadrant Test Expand\uninstall.exe' },
-    @{ role = 'decoy-program-exe'; path = 'C:\Program.exe' },
     @{ role = 'decoy-program-files-quadrant'; path = 'C:\Program Files\Quadrant.exe' },
     @{ role = 'decoy-program-files-quadrant-test'; path = 'C:\Program Files\Quadrant Test.exe' },
     @{ role = 'decoy-app-schtasks'; path = (Join-Path $KitApp 'schtasks.exe') },
@@ -606,6 +603,14 @@ Invoke-KitStep 'Junk: Windows temporary files, updates, logs, prefetch' {
     Set-KitFile -Id 'logs-old' -Label 'Old .log file in Windows\Logs' -Path (Join-Path $Win 'Logs\QuadrantTest\old.log') -E1 'present' -E2 'gone' -Severity 'CHECK'
     Set-KitFile -Id 'logs-new' -Label 'New .log file in Windows\Logs' -Path (Join-Path $Win 'Logs\QuadrantTest\new.log') -Days 0
     Set-KitFile -Id 'logs-txt' -Label 'Old .txt file in Windows\Logs (not a log type)' -Path (Join-Path $Win 'Logs\QuadrantTest\old.txt')
+    # In a control guest with no app, this synthetic file disappeared 48
+    # seconds after boot. Allow startup maintenance to settle first. Still
+    # require the original at setup and report any later loss in pass 1.
+    $uptimeMs = [Environment]::TickCount
+    if ($uptimeMs -ge 0 -and $uptimeMs -lt 65000) {
+        Write-KitLog 'Waiting for the first 65 seconds of guest startup before planting the Prefetch file.'
+        Start-Sleep -Milliseconds (65000 - $uptimeMs)
+    }
     Set-KitFile -Id 'prefetch' -Label 'Fake prefetch file' -Path (Join-Path $Win 'Prefetch\QUADRANTTEST.EXE-0000ABCD.pf') -E1 'present' -E2 'gone' -Severity 'CHECK'
     foreach ($r in @('Temp', 'SoftwareDistribution\Download', 'Logs', 'Prefetch')) {
         Add-KitPlant -Id ('root-win-' + ($r -replace '\\', '-')) -Label ('Windows\' + $r + ' folder itself') -Path (Join-Path $Win $r) -Kind 'dir'
@@ -982,6 +987,10 @@ if ($PlantHandlers) {
 
 # ---------------------------------------------------------------- finish
 
+$prefetch = [QuadrantKit.Native]::Facts((Join-Path $Win 'Prefetch\QUADRANTTEST.EXE-0000ABCD.pf'))
+if (-not $prefetch.Exists -or $prefetch.IsReparse -or $prefetch.Size -ne 65536) {
+    Add-KitProblem 'The Prefetch test file was already missing or invalid before Quadrant started.'
+}
 $State.problems = @($script:KitProblems)
 try {
     Save-KitJson -Object $State -Path $KitStatePath
@@ -998,7 +1007,8 @@ if (-not $FromSetup) {
     if ($count -eq 0) {
         Show-KitMessage "Pass 2 is ready.`r`n`r`nThe test data is back in place and the page handlers are planted.`r`n`r`nCarry on with the checklist."
     } else {
-        Show-KitMessage ("Pass 2 is ready, with " + $count + " problem(s) while planting.`r`n`r`nThey are listed in C:\QuadrantResults\seed-log.txt. Carry on with the checklist and mention them in your report.") -Warning
+        Show-KitMessage ("STOP. Pass 2 setup reported " + $count + " problem(s).`r`n`r`nKeep C:\QuadrantResults\seed-log.txt and close this Sandbox. Resolve the problem before a fresh run.") -Warning
     }
 }
+if ($count -gt 0) { exit 1 }
 exit 0

@@ -194,7 +194,8 @@ function mount(root) {
       body: [
         h("p", null, incomplete ? "Some protection settings could not be checked. The overall score stays hidden until all checks are available." : "Security accounts for 30%, speed and space for 25% each, and privacy for 20%. The score is a guide. It does not measure start-up time."),
         ...report.pillars.map((p) => h("div", {class:"score-breakdown"},
-          h("strong", null, p.label + (p.status === "unknown" ? " · Incomplete" : " · " + p.score + "/100")),
+          h("strong", null, p.label + (p.status === "unknown" || (p.id === "security" && incomplete)
+            ? " · Incomplete" : " · " + p.score + "/100")),
           h("p", {class:"muted"}, p.facts.map((f) => f.label + " · " + f.value).join("  /  "))))
       ],
       buttons: [{label:"Close", value:true, autofocus:true}]

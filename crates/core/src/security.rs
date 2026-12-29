@@ -22,10 +22,12 @@ const PS_TIMEOUT: Duration = Duration::from_secs(15);
 /// JSON object. `avOk`/`fwOk` say whether SecurityCenter2 could be read at
 /// all, so "no products" and "could not ask" are not confused.
 const PS_SCRIPT: &str = r#"$ErrorActionPreference='Stop'
+$env:PSModulePath="$PSHOME\Modules"
 $r=@{}
 try { $r.av=@(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | ForEach-Object { @{name=[string]$_.displayName; state=[int64]$_.productState} }); $r.avOk=$true } catch { $r.avOk=$false }
 try { $r.fw=@(Get-CimInstance -Namespace root/SecurityCenter2 -ClassName FirewallProduct | ForEach-Object { @{name=[string]$_.displayName; state=[int64]$_.productState} }); $r.fwOk=$true } catch { $r.fwOk=$false }
 try { $v=(New-Object -ComObject Shell.Application).NameSpace(17).ParseName($env:SystemDrive).ExtendedProperty('System.Volume.BitLockerProtection'); if ($null -ne $v) { $r.bitlocker=[int64]$v } } catch {}
+try { Import-Module "$PSHOME\Modules\SmbShare\SmbShare.psd1" -WarningAction SilentlyContinue; $v=(SmbShare\Get-SmbServerConfiguration).EnableSMB1Protocol; if ($v -is [bool]) { $r.smb1Server=$v } } catch {}
 $r | ConvertTo-Json -Compress -Depth 4"#;
 
 const COULD_NOT_CHECK: &str = "Could not be checked";
@@ -54,6 +56,7 @@ pub struct Probe {
     pub antivirus: Option<Vec<Product>>,
     pub firewalls: Option<Vec<Product>>,
     pub bitlocker: Option<i64>,
+    pub smb1_server: Option<bool>,
 }
 
 fn products(v: &Value, list_key: &str, ok_key: &str) -> Option<Vec<Product>> {
@@ -83,6 +86,7 @@ pub fn parse_probe(text: &str) -> Probe {
         antivirus: products(&v, "av", "avOk"),
         firewalls: products(&v, "fw", "fwOk"),
         bitlocker: v.get("bitlocker").and_then(Value::as_i64),
+        smb1_server: v.get("smb1Server").and_then(Value::as_bool),
     }
 }
 
@@ -252,13 +256,17 @@ pub fn remote_desktop_status(deny: Option<u32>) -> (Status, String) {
     }
 }
 
-pub fn smb1_status(value: Option<u32>) -> (Status, String) {
-    match value {
-        Some(1) => (
-            Status::Problem,
-            "The old SMB1 file sharing protocol is on".into(),
-        ),
-        _ => (Status::Good, "SMB1 is off".into()),
+/// The DWORD can be absent on a working server. Require a definite answer
+/// from Windows and leave contradictory or malformed settings unresolved.
+pub fn smb1_status(value: Option<u32>, server: Option<bool>) -> (Status, String) {
+    match (value, server) {
+        (Some(0), None | Some(false)) | (None, Some(false)) => {
+            (Status::Good, "The SMB1 server is off".into())
+        }
+        (Some(1), None | Some(true)) | (None, Some(true)) => {
+            (Status::Problem, "The SMB1 server is on".into())
+        }
+        _ => (Status::Unknown, COULD_NOT_CHECK.into()),
     }
 }
 
@@ -364,8 +372,8 @@ pub fn checks() -> Vec<SecurityCheck> {
         check(
             "smb1",
             "SMB1 file sharing",
-            smb1_status(dword(r"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1")),
-            "SMB1 is an old file sharing protocol that worms such as WannaCry used to spread.",
+            smb1_status(dword(r"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1"), probe.smb1_server),
+            "This checks whether the PC accepts connections using the old SMB1 file sharing protocol.",
             None,
         ),
         check(
@@ -469,14 +477,28 @@ mod tests {
         assert_eq!(remote_desktop_status(Some(0)).0, Status::Attention);
         assert_eq!(remote_desktop_status(None).0, Status::Unknown);
 
-        assert_eq!(smb1_status(Some(1)).0, Status::Problem);
-        assert_eq!(smb1_status(Some(0)).0, Status::Good);
-        assert_eq!(smb1_status(None).0, Status::Good);
-
         assert_eq!(restart_status(Some(true), Some(false)).0, Status::Attention);
         assert_eq!(restart_status(Some(false), Some(true)).0, Status::Attention);
         assert_eq!(restart_status(Some(false), Some(false)).0, Status::Good);
         assert_eq!(restart_status(None, Some(false)).0, Status::Unknown);
+    }
+
+    #[test]
+    fn smb1_requires_a_definite_server_state() {
+        for (on, expected) in [(false, Status::Good), (true, Status::Problem)] {
+            let setting = Some(u32::from(on));
+            assert_eq!(smb1_status(setting, None).0, expected);
+            assert_eq!(smb1_status(None, Some(on)).0, expected);
+            assert_eq!(smb1_status(setting, Some(on)).0, expected);
+            assert_eq!(smb1_status(setting, Some(!on)).0, Status::Unknown);
+        }
+        assert_eq!(smb1_status(Some(2), Some(false)).0, Status::Unknown);
+        for value in [None, Some(2), Some(u32::MAX)] {
+            assert_eq!(
+                smb1_status(value, None),
+                (Status::Unknown, COULD_NOT_CHECK.into())
+            );
+        }
     }
 
     #[test]
@@ -497,6 +519,16 @@ mod tests {
         assert_eq!(probe.antivirus, Some(vec![p("Windows Defender", 397568)]));
         assert_eq!(probe.firewalls, Some(vec![]));
         assert_eq!(probe.bitlocker, Some(2));
+        assert_eq!(
+            parse_probe(r#"{"smb1Server":false}"#).smb1_server,
+            Some(false)
+        );
+        assert_eq!(
+            parse_probe(r#"{"smb1Server":true}"#).smb1_server,
+            Some(true)
+        );
+        assert_eq!(parse_probe(r#"{"smb1Server":"false"}"#).smb1_server, None);
+        assert_eq!(parse_probe(r#"{"smb1Server":0}"#).smb1_server, None);
 
         // One product printed as an object rather than an array.
         let single = r#"{"avOk":true,"av":{"name":"A","state":4096},"fwOk":false}"#;

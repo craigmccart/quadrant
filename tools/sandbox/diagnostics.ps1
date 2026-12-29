@@ -172,7 +172,11 @@ function Measure-KitCase {
     $readings = Get-KitReadings
     $complete = ($reference.Count -eq 5) -and $readings.ownProcessLabel
     foreach ($point in $reference) { if ($point.Count -ne 4) { $complete = $false } }
-    foreach ($value in $readings.Values) { if ($null -eq $value -or $value -eq 'Unavailable') { $complete = $false } }
+    # PowerShell casts any non-empty string to true when a Boolean is on
+    # the left of -eq. Only the displayed readings can say "Unavailable".
+    foreach ($value in $readings.Values) {
+        if ($null -eq $value -or ($value -is [string] -and $value -eq 'Unavailable')) { $complete = $false }
+    }
     return [ordered]@{
         scenario = $Mode
         elapsedMs = $elapsed.ElapsedMilliseconds
@@ -201,7 +205,8 @@ try {
     }
     $record.sha256 = Get-KitVerifiedHash
     $record.appToken = [QuadrantKit.Native]::TokenSummary($app.Id)
-    if ($record.appToken -notmatch '^elevated=(yes|no);') { throw 'Could not verify the app rights.' }
+    if (-not (Test-KitPassToken -Mode Standard -Token $record.appToken) -and
+        -not (Test-KitPassToken -Mode Admin -Token $record.appToken)) { throw 'Could not verify the app rights.' }
     $window = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
     if ($window.Current.ProcessId -ne $app.Id) { throw 'Unexpected window owner.' }
     $buttonFilter = [System.Windows.Automation.PropertyCondition]::new(

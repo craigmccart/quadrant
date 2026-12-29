@@ -141,11 +141,12 @@ def run(browser, url, capture, evidence=None):
       const {api} = await import('./js/api.js');
       const {invoke} = await import('./js/mock.js');
       const report = await invoke('health_check');
-      report.security = [{id:'a', label:'A', status:'good', summary:'OK', detail:''},
-                         {id:'b', label:'B', status:'unknown', summary:'Unknown', detail:''}];
+      report.security = [{id:'firewall', label:'Firewall', status:'good', summary:'On', detail:''},
+                         {id:'smb1', label:'SMB1 file sharing', status:'unknown', summary:'Could not be checked', detail:''}];
       report.status = 'unknown';
       report.summary = 'Some checks were unavailable';
       for (const p of report.pillars) p.status = p.id === 'security' ? 'unknown' : 'good';
+      report.pillars.find(p => p.id === 'security').facts = [{label:'Could not check', value:'1 item'}];
       api.healthCheck = async () => report;
     }""")
     button("Run Health Check").click()
@@ -153,10 +154,33 @@ def run(browser, url, capture, evidence=None):
     assert page.locator(".dial-number").inner_text() == "–"
     assert "Incomplete" in page.locator(".dial-label").inner_text()
     page.locator(".dial").press("Space")
-    page.get_by_role("dialog", name="Why the score is hidden").wait_for()
+    breakdown = page.get_by_role("dialog", name="Why the score is hidden")
+    breakdown.get_by_text("Security · Incomplete", exact=True).wait_for()
     page.keyboard.press("Escape")
     button("Review findings").click()
     assert "1 could not be read" in page.locator(".page:visible .page-sub").inner_text()
+    button("Health Check").click()
+    # An unreadable check still hides the security score when a known issue takes priority.
+    page.evaluate("""async () => {
+      const {api} = await import('./js/api.js');
+      const report = await api.healthCheck();
+      Object.assign(report.security[0], {status:'problem', summary:'Off for public networks'});
+      Object.assign(report, {status:'problem', summary:'One area to review'});
+      const security = report.pillars.find(p => p.id === 'security');
+      Object.assign(security, {status:'problem', score:75});
+      security.facts.unshift({label:'Firewall', value:'Off for public networks'});
+    }""")
+    button("Check again").click()
+    page.locator('.pillar[data-pillar="security"]').get_by_text("Problem", exact=True).wait_for()
+    assert page.locator(".dial-number").inner_text() == "–"
+    page.locator(".dial").press("Space")
+    breakdown.get_by_text("Security · Incomplete", exact=True).wait_for()
+    assert "Off for public networks" in breakdown.inner_text()
+    if evidence:
+        page.screenshot(path=evidence / "mixed-protection.png")
+    page.keyboard.press("Escape")
+    button("Review findings").click()
+    assert "Firewall" in page.locator(".page:visible .guided-item").inner_text()
     button("Health Check").click()
     # Receipt totals for a mixed clean must exclude the recycled bytes.
     page.evaluate("""async () => {
@@ -172,7 +196,7 @@ def run(browser, url, capture, evidence=None):
     button("Done").click()
     assert not errors, errors
     page.close()
-    print("Cancellation, keyboard, review, receipts, stale results, notices and AI opt-in passed")
+    print("Cancellation, keyboard, review, incomplete security scores, receipts, stale results, notices and AI opt-in passed")
 
 
 def check_tools(browser, url, evidence):

@@ -159,7 +159,7 @@ const SECURITY = [
   check("secure-boot", "Secure Boot", "good", "On", "Stops tampered startup software loading before Windows. This is a firmware setting."),
   check("drive-encryption", "Drive encryption", "attention", "Off for the system drive", "Without encryption, anyone with the PC or its drive can read your files.", "device-encryption"),
   check("remote-desktop", "Remote Desktop", "good", "Off", "Nobody can sign in to this PC over the network.", "remote-desktop"),
-  check("smb1", "Old file sharing (SMB 1)", "good", "Off", "SMB 1 is an outdated protocol with known serious flaws."),
+  check("smb1", "SMB1 file sharing", "good", "The SMB1 server is off", "This checks whether the PC accepts connections using the old SMB1 file sharing protocol."),
   check("restart-pending", "Pending restart", "attention", "Updates are waiting for a restart", "Security updates only take full effect after a restart.", "windows-update"),
 ];
 
