@@ -1,5 +1,6 @@
 // Disk Map: scan a drive or folder once, then drill in and out instantly.
 
+import { reveal } from "../guided.js";
 import { api, onProgress } from "../api.js";
 import { h, icon, fill } from "../dom.js";
 import * as fmt from "../format.js";
@@ -28,20 +29,23 @@ function mount(root) {
   const busyHost = h("div");
   const body = h("div", { class: "stack" });
 
-  async function loadDrives() {
+  let request = 0;
+  async function loadDrives(selected) {
+    const revision = ++request;
     let drives = [];
     try {
       drives = await api.drives();
     } catch (err) {
       showError(err);
     }
+    if (revision !== request) return;
     fill(
       drivesHost,
       drives.map((d) => {
         const used = d.totalBytes ? (d.totalBytes - d.freeBytes) / d.totalBytes : 0;
         return h(
           "button",
-          { type: "button", class: "drive-card", disabled: running, onclick: () => scan(d.mount) },
+          { type: "button", class: selected && d.mount.replace(/\\$/, "") === selected ? "drive-card guided-item" : "drive-card", disabled: running, onclick: () => scan(d.mount) },
           h("div", { class: "drive-top" }, h("span", { class: "drive-name" }, d.mount.replace(/\\$/, ""), d.label && h("span", { class: "drive-label" }, d.label)), d.kind !== "Unknown" && chip(d.kind)),
           meter(used, fullnessTone(used)),
           h("div", { class: "drive-card-foot num" }, `${fmt.bytes(d.freeBytes)} free of ${fmt.bytes(d.totalBytes)}`)
@@ -66,6 +70,7 @@ function mount(root) {
         "Choose a folder"
       )
     );
+    if (selected) reveal(drivesHost.querySelector(".guided-item"));
   }
 
   function typeBreakdown() {
@@ -202,8 +207,7 @@ function mount(root) {
 
   root.append(pageHead("Disk Map", "What is using the space, folder by folder and by type of file."), drivesHost, busyHost, body);
   render();
-  loadDrives();
-  return { onShow: (_params, first) => !first && !running && loadDrives() };
+  return { onShow: (params) => !running && loadDrives(params?.drive) };
 }
 
 export default { id: "disk", label: "Disk Map", icon: "disk", mount };

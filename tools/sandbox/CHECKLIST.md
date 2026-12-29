@@ -51,20 +51,19 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 ### 1. Get the right code
 
 **Do:**
-- In `C:\Repos\WinScan`, run `git checkout master` then `git pull`.
-- Make sure `C:\Repos\WinScan\tools\sandbox` holds this kit. If the kit's pull request is not merged yet, copy its `tools\sandbox` folder there.
+- Record the candidate commit and select the kit from that same revision.
+- Check the paths and read-only mappings in `quadrant.wsb` against the [kit instructions](README.md).
 
 **Expect:**
-- `git log -1` shows the latest master. That includes PR 4, PR 7 and PR 8.
-- PR 6 (the folder picker update) was still open when this was written. If it has been merged since, the pull brings it in, which is fine. Note which you tested.
+- The build and kit match the revision under test. The guest has networking disabled. Only its private results folder is writable on the host.
 
 - [ ] Matches
 
-### 2. Build Quadrant
+### 2. Verify Quadrant
 
-**Do:** In `C:\Repos\WinScan`, run `build.bat`.
+**Do:** Follow [RELEASE.md](RELEASE.md) to verify the build, checksum and attestation. Place both release files in the mapped build folder. For a development run only, use a separate folder for local build output.
 
-**Expect:** It finishes without errors. `dist\Quadrant.exe` exists, about 13 MB, dated today.
+**Expect:** The release files are `Quadrant.exe` and `Quadrant.exe.sha256`. The hash matches the verified candidate. Record local runs separately.
 
 - [ ] Matches
 
@@ -72,7 +71,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Do:**
 - Create `C:\QuadrantSandbox\results`.
-- If it already has `pass1` or `pass2` folders, move them somewhere else.
+- If it already contains results, use a fresh private folder and update the writable mapping.
 - Copy this file (`tools\sandbox\CHECKLIST.md`) into it.
 
 **Expect:** The folder exists and holds this checklist. Tick boxes in that copy from now on.
@@ -128,7 +127,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 - "3 Prepare pass 2"
 - "4 Start Quadrant (administrator)"
 - "5 Collect pass 2 results"
-- "Take a screenshot", "Change a scanned file", "Open the read me", "Open the checklist"
+- "Take a screenshot", "Change a scanned file", "Check performance readings", "Open the read me", "Open the checklist"
 - The file "Read me first.txt"
 
 - [ ] Matches
@@ -172,9 +171,9 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 ### 11. System page
 
-**Do:** Open System.
+**Do:** Open System. With Quadrant idle, use the guest desktop shortcut "Check performance readings". Follow [DIAGNOSTICS.md](DIAGNOSTICS.md) to compare the captured readings with Windows.
 
-**Expect:** "Quadrant rights" says "Standard".
+**Expect:** "Quadrant rights" says "Standard". Stopping a check leaves no partial results. Check the baseline, short spike and sustained workload. Record missing counters separately. A high reading alone must not blame an app.
 
 - [ ] Matches
 
@@ -212,7 +211,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 ### 15. Junk Cleaner: large old downloads
 
-**Do:** Click "Show details" (the small arrow) on "Large old downloads".
+**Do:** Click "Show details for Large old downloads" (the small arrow).
 
 **Expect four files:**
 - `cleaner-old-installer.zip` (101 MB)
@@ -228,7 +227,8 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Do:**
 - Tick every category whose box can be ticked. Include "Recycle Bin", the NuGet, npm and pip caches, and "Large old downloads".
-- Click the Clear button, then "Clear now".
+- Click Clear. Check that the confirmation covers whole categories, including items outside the preview. Confirm that permanent deletion and moves to the Recycle Bin have separate totals.
+- Click "Clear now".
 - Take a screenshot of the result.
 
 **Expect:**
@@ -310,7 +310,9 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 - Click "Keep the newest of each".
 - Untick the set B copies. Only set A in Folder 1 and Folder 2 stay ticked.
 - Click the Move button. It reads "Move 2 copies" and a size.
+- Check both selected paths are marked Recycle and the Folder 3 copy is marked Keep. Cancel and check all three copies remain, then reopen the review.
 - Click "Move to Recycle Bin".
+- Click Done after checking the receipt. Close each later receipt the same way.
 
 **Expect:**
 - The confirm box is titled "Move 2 files to the Recycle Bin?".
@@ -345,7 +347,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Expect:**
 - Two copies. The one in `C:\ProgramData\QuadrantTest` has a lock icon where the tick box would be.
-- Hovering the lock shows "In a Windows system location, so Quadrant will not remove it."
+- Hovering the lock shows "This copy is protected or could not be verified."
 - After "Keep the oldest of each", the ProgramData copy still has its lock and nothing is ticked on that row.
 
 - [ ] Matches
@@ -408,7 +410,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 ### 29. Large Files: recycle one file
 
-**Do:** Tick only `large-recycle-me.iso`. Click Move ("Move 1 file"), then "Move to Recycle Bin".
+**Do:** Tick only `large-recycle-me.iso`. Filter the list to hide this file. Check the message says one selected file is outside the current view. Click Move ("Move 1 file") and verify the full path. Cancel and check the file is still there. Clear the filter, click Move again, then "Move to Recycle Bin".
 
 **Expect:** "1 file moved to the Recycle Bin (60.0 MB)"
 
@@ -461,7 +463,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 **Expect:**
 - `C:\ProgramData\QuadrantTest\dupe-protected.bin` has a lock icon where the tick box would be.
-- Hovering it shows "Windows needs this file, so Quadrant will not remove it."
+- Hovering it shows "This file is protected or could not be verified."
 - Windows files such as `pagefile.sys`, if listed, have a lock too.
 
 - [ ] Matches
@@ -615,7 +617,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 ### 48. Startup: switch two off
 
-**Do:** Switch off "Quadrant Test Run (user)" and "Quadrant Test Startup". Leave them off.
+**Do:** Click the switch for "Quadrant Test Run (user)". Verify the name and command. Cancel and check the switch stays on. Try again and click "Switch off". Do the same for "Quadrant Test Startup". Leave both off.
 
 **Expect:** Both switch off with no error. No kit box.
 
@@ -644,7 +646,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 ### 51. Scheduled Tasks: a task you may change
 
-**Do:** Switch off "Quadrant Test Toggle".
+**Do:** Click the switch for "Quadrant Test Toggle". Verify the task name and action. Cancel and check the switch stays on. Try again and click "Switch off".
 
 **Expect:**
 - **Record what happens.** The kit gave your account the right to change this one, so it probably switches off.
@@ -654,7 +656,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 ### 52. Scheduled Tasks: a task you may not change
 
-**Do:** Switch off "Quadrant Test Author".
+**Do:** Click the switch for "Quadrant Test Author". Check the task name, then click "Switch off".
 
 **Expect:** "Access denied: Changing this task needs administrator rights. Restart Quadrant as administrator and try again." The switch stays on. Do not click "Restart as administrator".
 
@@ -662,7 +664,7 @@ Duplicates and Large Files have a "Browse" button. Disk Map has a "Choose a fold
 
 ### 53. Scheduled Tasks: the fake row
 
-**Do:** Switch the "Forged cut" row.
+**Do:** Click the switch for the "Forged cut" row. Check the name and confirm the change.
 
 **Expect:** "Windows could not change that task." **Record** the wording if different.
 
@@ -804,7 +806,7 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 
 ### 68. System and Settings as administrator
 
-**Do:** Open System, then Settings.
+**Do:** Open System. Repeat the performance check if Windows permits access to the app, then open Settings. Record any inaccessible automation separately and compare the visible readings manually.
 
 **Expect:**
 - System: "Quadrant rights" says "Administrator".
@@ -940,7 +942,7 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 ### 80. Startup as administrator
 
 **Do:**
-- Open Startup. Switch off "Quadrant Test Run (all users)".
+- Open Startup. Click the switch for "Quadrant Test Run (all users)". Check the name and command, then click "Switch off".
 - Click "Windows startup settings".
 
 **Expect:**
@@ -955,8 +957,8 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 ### 81. Scheduled Tasks as administrator
 
 **Do:**
-- Open Scheduled Tasks. Switch off "Quadrant Test Author".
-- Switch the "Forged cut" row.
+- Open Scheduled Tasks. Click the switch for "Quadrant Test Author". Check the name and action, then click "Switch off".
+- Click the switch for the "Forged cut" row. Check the name and confirm the change.
 - Click "Task Scheduler".
 
 **Expect:**
@@ -1049,17 +1051,18 @@ From now on, do not open Settings, Windows Security, Task Scheduler or any `.msc
 - Folders `pass1` and `pass2`.
 - Each has `summary.txt`, `recycle-bin.txt`, `tasks.txt`, `uninstall-entries.txt`, a `markers` folder, a `screenshots` folder and copies of the logs.
 - Save your ticked copy of this checklist there too.
+- Keep the `diagnostics-*.json` files and your comparison notes beside the checklist. Check the build hash in each file.
 
 - [ ] Matches
 
 ### 92. Report back
 
-**Do:** Tell Claude:
+**Do:** Record privately:
 - the folder path (`C:\QuadrantSandbox\results`)
 - the UAC mode line from "Read me first"
 - the step numbers that did not match, or that you recorded
 
-Or attach the two `summary.txt` files and this checklist to a comment on the pull request.
+Keep raw logs and screenshots private. Share only an agreed summary.
 
 - [ ] Done
 
@@ -1075,7 +1078,7 @@ Or attach the two `summary.txt` files and this checklist to a comment on the pul
 
 ## What this does not cover
 
-- Local AI advice. There is no model server in the sandbox, and no network.
+- Model setup and offline AI conversations. This guest has no network. Verify the optional download, offline follow-ups and removal in a separate disposable environment. Here, check that built-in guidance works without a model.
 - Windows in other languages. Scheduled tasks are read by their English column names.
 - Real third-party apps, real browsers in use, real uninstallers, OneDrive cloud-only files.
 - A PC with years of real junk.

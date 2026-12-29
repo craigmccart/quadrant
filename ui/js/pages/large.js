@@ -4,7 +4,7 @@
 import { api, onProgress } from "../api.js";
 import { h, icon, fill } from "../dom.js";
 import * as fmt from "../format.js";
-import { app, settings, on, setBusy } from "../store.js";
+import { app, settings, on, setBusy, emit } from "../store.js";
 import { button, pageHead, emptyState, busyPanel, stats, table, twoLine, checkbox, revealButton, folderField, select, searchBox, showError, note } from "../ui.js";
 import { removeFiles } from "../removeflow.js";
 
@@ -19,6 +19,7 @@ const SIZES = [
 
 function mount(root) {
   let scan = null;
+  let revision = 0;
   let running = false;
   let filter = "";
   const selected = new Set();
@@ -40,6 +41,10 @@ function mount(root) {
   const summary = h("div");
   const removeBtn = button("", { variant: "primary", onClick: remove });
   const count = h("span", { class: "toolbar-count" });
+  const hiddenNote = h("p", { class: "selection-scope", role: "status" });
+  const search = searchBox("Filter by name or folder", (q) => { filter = q; list.setRows(visible()); });
+  let visibleIds = new Set();
+  const hiddenCount = () => picks().filter((file) => !visibleIds.has(file.id)).length;
 
   const visible = () => (scan ? scan.files.filter((f) => !filter || f.name.toLowerCase().includes(filter) || f.dir.toLowerCase().includes(filter)) : []);
   const picks = () => scan.files.filter((f) => selected.has(f.id));
@@ -52,12 +57,12 @@ function mount(root) {
         tight: true,
         render: (f) =>
           f.protected
-            ? h("span", { class: "lock", title: "Windows needs this file, so Quadrant will not remove it." }, icon("lock", "Protected"))
+            ? h("span", { class: "lock", title: "This file is protected or could not be verified." }, icon("lock", "Protected or unavailable"))
             : checkbox(selected.has(f.id), (on_) => {
                 if (on_) selected.add(f.id);
                 else selected.delete(f.id);
                 renderToolbar();
-              }, `Select ${f.name}`),
+              }, `Select ${f.path}`),
       },
       { label: "File", sort: (f) => f.name, render: (f) => twoLine(f.name, f.dir, "mono"), wrap: true },
       { label: "Type", sort: (f) => f.kind, render: (f) => f.kind, tight: true },
@@ -65,7 +70,13 @@ function mount(root) {
       { label: "Size", sort: (f) => f.bytes, descFirst: true, align: "right", mono: true, tight: true, render: (f) => fmt.bytes(f.bytes) },
       { label: "", tight: true, render: (f) => h("div", { class: "row-actions" }, revealButton(f.path)) },
     ],
-    { sortBy: 4, descending: true, pageSize: 200, rowClass: (f) => (f.protected ? "dim" : ""), empty: "No files match." }
+    {
+      sortBy: 4, descending: true, pageSize: 200, rowClass: (f) => (f.protected ? "dim" : ""), empty: "No files match.",
+      onVisibleRows(rows) {
+        visibleIds = new Set(rows.map((f) => f.id));
+        if (scan) renderToolbar();
+      },
+    }
   );
 
   function renderToolbar() {
@@ -75,10 +86,12 @@ function mount(root) {
     fill(
       removeBtn,
       icon(settings.recycle ? "recycle" : "trash"),
-      chosen.length === 0 ? "Select files to remove" : `${settings.recycle ? "Move" : "Delete"} ${fmt.plural(chosen.length, "file")} · ${fmt.bytes(bytes)}`
+      chosen.length === 0 ? "Select files to review" : `${settings.recycle ? "Move" : "Delete"} ${fmt.plural(chosen.length, "file")} · ${fmt.bytes(bytes)}`
     );
     const shown = visible().length;
     count.textContent = shown === scan.files.length ? fmt.plural(shown, "file") : `${fmt.count(shown)} of ${fmt.plural(scan.files.length, "file")}`;
+    const hidden = hiddenCount();
+    hiddenNote.textContent = chosen.length ? (hidden ? `${fmt.plural(hidden, "selected file")} outside this view. ` : "") + "Review every selected file before confirming." : "";
   }
 
   function renderSummary() {
@@ -93,6 +106,7 @@ function mount(root) {
   }
 
   function render() {
+    controls.inert = running;
     scanBtn.disabled = running;
     if (running) return;
     if (!scan) {
@@ -107,18 +121,29 @@ function mount(root) {
       body,
       summary,
       scan.truncated && note("info", `Showing the ${fmt.count(scan.files.length)} biggest of ${fmt.count(scan.totalCount)} files found.`),
-      h("div", null, h("div", { class: "toolbar" }, searchBox("Filter by name or folder", (q) => { filter = q; list.setRows(visible()); renderToolbar(); }), count, h("span", { class: "toolbar-spacer" }), removeBtn), list.el)
+      h("div", null, h("div", { class: "toolbar" }, search, count,
+        button("Clear selection", { size: "sm", variant: "quiet", onClick: () => { selected.clear(); list.refresh(); } }),
+        h("span", { class: "toolbar-spacer" }), removeBtn), hiddenNote, list.el)
     );
     renderSummary();
     list.setRows(visible());
-    renderToolbar();
+  }
+
+  function reset() {
+    scan = null;
+    selected.clear();
+    filter = "";
+    search.querySelector("input").value = "";
+    emit("filesScanned", { pageId: "large", scan });
   }
 
   async function runScan() {
     if (running) return;
     const path = folder.value();
     if (!path) return;
+    const startRevision = revision;
     running = true;
+    reset();
     setBusy("large", true);
     const busy = busyPanel(() => api.cancel("large"));
     fill(busyHost, busy.el);
@@ -126,9 +151,10 @@ function mount(root) {
     render();
     const stop = onProgress("large", busy.update);
     try {
-      scan = await api.largeScan(path, Number(minSize.value));
-      selected.clear();
-      filter = "";
+      const result = await api.largeScan(path, Number(minSize.value));
+      if (revision !== startRevision) return;
+      scan = result;
+      emit("filesScanned", { pageId: "large", scan });
     } catch (err) {
       showError(err);
     } finally {
@@ -145,27 +171,65 @@ function mount(root) {
     const busy = busyPanel(() => api.cancel("remove"));
     try {
       const report = await removeFiles("large", picks(), (p) => {
+        running = true;
+        controls.inert = true;
+        scanBtn.disabled = true;
+        body.inert = true;
         fill(busyHost, busy.el);
         busy.update(p);
-      });
+      }, { hidden: hiddenCount() });
       if (report) {
         const gone = new Set(report.removedIds);
         scan.files = scan.files.filter((f) => !gone.has(f.id));
         scan.totalCount -= report.removed;
         scan.totalBytes -= report.freedBytes + report.recycledBytes;
-        for (const id of gone) selected.delete(id);
+        if (report.failed) {
+          for (const file of scan.files) if (selected.has(file.id)) file.protected = true;
+        }
+        selected.clear();
+        emit("filesScanned", { pageId: "large", scan: null });
+        if (scan.truncated && !scan.files.length) reset();
       }
     } catch (err) {
+      reset();
       showError(err);
     } finally {
+      const refresh = running || !scan;
+      running = false;
+      body.inert = false;
+      controls.inert = false;
+      scanBtn.disabled = false;
       fill(busyHost);
-      render();
+      if (refresh) {
+        render();
+        scanBtn.focus();
+      }
     }
   }
 
   root.append(pageHead("Large Files", "The biggest files in a folder, largest first. Nothing is removed unless you tick it."), controls, busyHost, body);
   render();
   on("settings", (key) => key === "recycle" && scan && renderToolbar());
+  function invalidate() {
+    revision++;
+    if (scan && !running) {
+      reset();
+      render();
+    }
+  }
+  on("cleaned", invalidate);
+  on("removed", invalidate);
+  return {
+    onShow(params) {
+      if (params?.fileId == null) return;
+      if (filter) {
+        filter = "";
+        search.querySelector("input").value = "";
+      }
+      list.setRows(visible());
+      list.focusRow((file) => file.id === params.fileId);
+    },
+  };
 }
 
 export default { id: "large", label: "Large Files", icon: "large", mount };

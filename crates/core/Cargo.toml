@@ -6,6 +6,10 @@ edition.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[features]
+# Enables the two pinned evaluation fixtures only for the offline comparison tool.
+local-ai-bench = []
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -17,6 +21,8 @@ windows-core = "0.62"
 winreg = "0.56"
 sysinfo = "0.40"
 ureq = { version = "3", features = ["json"] }
+sha2 = "0.11"
+llama-cpp-2 = { version = "=0.1.161", default-features = false }
 
 [dependencies.windows]
 version = "0.62"
@@ -25,6 +31,7 @@ features = [
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Threading",
+    "Win32_System_Performance",
     "Win32_System_SystemInformation",
     "Win32_System_Registry",
     "Win32_System_Com",

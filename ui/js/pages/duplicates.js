@@ -4,8 +4,8 @@
 import { api, onProgress } from "../api.js";
 import { h, icon, fill } from "../dom.js";
 import * as fmt from "../format.js";
-import { app, settings, on, setBusy } from "../store.js";
-import { button, pageHead, emptyState, busyPanel, stats, checkbox, revealButton, folderField, select, showError, note, toast, chip } from "../ui.js";
+import { app, settings, on, setBusy, emit } from "../store.js";
+import { button, pageHead, emptyState, busyPanel, stats, checkbox, revealButton, folderField, select, showError, note, toast, chip, focusReview } from "../ui.js";
 import { removeFiles } from "../removeflow.js";
 
 const KB = 1024;
@@ -20,6 +20,7 @@ const PAGE = 60;
 
 function mount(root) {
   let scan = null;
+  let revision = 0;
   let running = false;
   let shown = PAGE;
   const selected = new Set();
@@ -41,19 +42,20 @@ function mount(root) {
   const summary = h("div");
   const groupsHost = h("div", { class: "dup-groups" });
   const removeBtn = button("", { variant: "primary", onClick: remove });
+  const hiddenNote = h("p", { class: "selection-scope", role: "status" });
 
   const allFiles = () => scan.groups.flatMap((g) => g.files);
   const picks = () => allFiles().filter((f) => selected.has(f.id));
+  const hiddenCount = () => scan.groups.slice(shown).reduce((n, g) => n + g.files.filter((f) => selected.has(f.id)).length, 0);
 
   /** Tick every copy except one in each group. `keep` picks which survives. */
   function autoSelect(keep) {
     selected.clear();
     for (const g of scan.groups) {
-      const candidates = g.files.filter((f) => !f.protected);
-      if (candidates.length < 2 && candidates.length === g.files.length) continue;
-      // Files arrive oldest first.
-      const ordered = [...g.files].sort((a, b) => (a.modified || 0) - (b.modified || 0));
-      const survivor = keep === "newest" ? ordered[ordered.length - 1] : ordered[0];
+      const dated = g.files.filter((f) => f.modified != null).sort((a, b) => a.modified - b.modified);
+      // An unknown date cannot reliably choose which copy should stay.
+      if (dated.length !== g.files.length) continue;
+      const survivor = keep === "newest" ? dated[dated.length - 1] : dated[0];
       for (const f of g.files) if (f.id !== survivor.id && !f.protected) selected.add(f.id);
     }
     renderGroups();
@@ -69,6 +71,9 @@ function mount(root) {
       icon(settings.recycle ? "recycle" : "trash"),
       chosen.length === 0 ? "Select copies to remove" : `${settings.recycle ? "Move" : "Delete"} ${fmt.plural(chosen.length, "copy", "copies")} · ${fmt.bytes(bytes)}`
     );
+    const hidden = hiddenCount();
+    hiddenNote.textContent = chosen.length ? (hidden ? `${fmt.plural(hidden, "selected copy", "selected copies")} outside this view. ` : "") +
+      "Review the files to remove and the copies to keep before confirming." : "";
   }
 
   function renderSummary() {
@@ -100,27 +105,29 @@ function mount(root) {
         g.files.map((f) =>
           h(
             "li",
-            { class: selected.has(f.id) ? "is-going" : "" },
+            { class: selected.has(f.id) ? "is-going" : "", dataset: { fileId: f.id } },
             f.protected
-              ? h("span", { class: "lock", title: "In a Windows system location, so Quadrant will not remove it." }, icon("lock", "Protected"))
-              : checkbox(selected.has(f.id), (on_, ) => {
+              ? h("span", { class: "lock", title: "This copy is protected or could not be verified." }, icon("lock", "Protected or unavailable"))
+              : checkbox(selected.has(f.id), (on_, input) => {
                   if (on_) {
                     // One copy must always survive.
                     const others = tickable.filter((x) => x.id !== f.id);
                     const wouldGo = others.every((x) => selected.has(x.id)) && tickable.length === g.files.length;
                     if (wouldGo) {
                       toast("One copy of each file is always kept. Untick another copy first.", "info");
-                      renderGroups();
+                      input.checked = false;
                       return;
                     }
                     selected.add(f.id);
                   } else {
                     selected.delete(f.id);
                   }
-                  renderGroups();
+                  const row = input.closest("li");
+                  row.classList.toggle("is-going", on_);
+                  row.querySelector(".dup-fate").textContent = on_ ? "Remove" : "Keep";
                   renderToolbar();
-                }, `Remove the copy in ${f.dir}`),
-            h("div", { class: "dup-path" }, h("span", { class: "path" }, f.dir), f.name !== g.files[0].name && h("span", { class: "subtle" }, ` as ${f.name}`)),
+                }, `Remove ${f.path}`),
+            h("div", { class: "dup-path" }, h("bdi", { class: "path", dir: "ltr" }, f.path)),
             h("span", { class: "subtle num" }, fmt.date(f.modified)),
             h("span", { class: "dup-fate" }, selected.has(f.id) ? "Remove" : "Keep"),
             revealButton(f.path)
@@ -136,11 +143,19 @@ function mount(root) {
       groupsHost,
       groups.map(groupCard),
       scan.groups.length > shown &&
-        h("div", { class: "table-foot dup-more" }, h("span", null, `Showing ${fmt.count(shown)} of ${fmt.count(scan.groups.length)} sets`), button("Show more", { size: "sm", onClick: () => { shown += PAGE; renderGroups(); } }))
+        h("div", { class: "table-foot dup-more" }, h("span", null, `Showing ${fmt.count(shown)} of ${fmt.count(scan.groups.length)} sets`),
+          button("Show more", { size: "sm", onClick: () => {
+            const first = shown;
+            shown += PAGE;
+            renderGroups();
+            renderToolbar();
+            focusReview(groupsHost.children[first]);
+          } }))
     );
   }
 
   function render() {
+    controls.inert = running;
     scanBtn.disabled = running;
     if (running) return;
     if (!scan) {
@@ -167,7 +182,7 @@ function mount(root) {
           h("span", { class: "toolbar-spacer" }),
           removeBtn
         ),
-        groupsHost
+        hiddenNote, groupsHost
       )
     );
     renderSummary();
@@ -175,11 +190,20 @@ function mount(root) {
     renderToolbar();
   }
 
+  function reset() {
+    scan = null;
+    selected.clear();
+    shown = PAGE;
+    emit("filesScanned", { pageId: "duplicates", scan });
+  }
+
   async function runScan() {
     if (running) return;
     const path = folder.value();
     if (!path) return;
+    const startRevision = revision;
     running = true;
+    reset();
     setBusy("duplicates", true);
     const busy = busyPanel(() => api.cancel("duplicates"));
     fill(busyHost, busy.el);
@@ -187,9 +211,10 @@ function mount(root) {
     render();
     const stop = onProgress("duplicates", busy.update);
     try {
-      scan = await api.dupScan(path, Number(minSize.value));
-      selected.clear();
-      shown = PAGE;
+      const result = await api.dupScan(path, Number(minSize.value));
+      if (revision !== startRevision) return;
+      scan = result;
+      emit("filesScanned", { pageId: "duplicates", scan });
     } catch (err) {
       showError(err);
     } finally {
@@ -206,10 +231,18 @@ function mount(root) {
     const busy = busyPanel(() => api.cancel("remove"));
     try {
       const report = await removeFiles("duplicates", picks(), (p) => {
+        running = true;
+        controls.inert = true;
+        scanBtn.disabled = true;
+        body.inert = true;
         fill(busyHost, busy.el);
         busy.update(p);
-      });
+      }, { groups: scan.groups, hidden: hiddenCount() });
       if (report) {
+        if (report.failed || scan.truncated) {
+          reset();
+          return;
+        }
         const gone = new Set(report.removedIds);
         for (const g of scan.groups) {
           g.files = g.files.filter((f) => !gone.has(f.id));
@@ -218,19 +251,51 @@ function mount(root) {
         scan.groups = scan.groups.filter((g) => g.files.length > 1);
         scan.totalGroups = scan.groups.length;
         scan.wastedBytes = scan.groups.reduce((n, g) => n + g.wastedBytes, 0);
-        for (const id of gone) selected.delete(id);
+        selected.clear();
+        emit("filesScanned", { pageId: "duplicates", scan: null });
       }
     } catch (err) {
+      reset();
       showError(err);
     } finally {
+      const refresh = running || !scan;
+      running = false;
+      body.inert = false;
+      controls.inert = false;
+      scanBtn.disabled = false;
       fill(busyHost);
-      render();
+      if (refresh) {
+        render();
+        scanBtn.focus();
+      }
     }
   }
 
   root.append(pageHead("Duplicates", "Files with exactly the same contents, wherever they are and whatever they are called."), controls, busyHost, body);
   render();
   on("settings", (key) => key === "recycle" && scan && renderToolbar());
+  function invalidate() {
+    revision++;
+    if (scan && !running) {
+      reset();
+      render();
+    }
+  }
+  on("cleaned", invalidate);
+  on("removed", invalidate);
+  return {
+    onShow(params) {
+      if (params?.fileId == null) return;
+      const index = scan?.groups.findIndex((g) => g.files.some((f) => f.id === params.fileId)) ?? -1;
+      if (index >= shown) {
+        shown = Math.ceil((index + 1) / PAGE) * PAGE;
+        renderGroups();
+        renderToolbar();
+      }
+      focusReview(index < 0 ? null : [...groupsHost.children[index].querySelectorAll("li")].find(
+        (row) => row.dataset.fileId === String(params.fileId)));
+    },
+  };
 }
 
 export default { id: "duplicates", label: "Duplicates", icon: "duplicates", mount };

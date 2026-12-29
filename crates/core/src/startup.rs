@@ -136,6 +136,20 @@ fn make_id(loc: &Location, name: &str) -> String {
     )
 }
 
+// A reviewed entry expires if its command or enabled state changes.
+fn reviewed_id(loc: &Location, name: &str, revision: &[u8], enabled: bool) -> String {
+    let mut hash = blake3::Hasher::new();
+    hash.update(&[u8::from(enabled)]);
+    hash.update(revision);
+    make_id(loc, &format!("{}|{name}", hash.finalize()))
+}
+
+fn reviewed_name<'a>(loc: &Location, id: &'a str) -> Option<&'a str> {
+    id.strip_prefix(&make_id(loc, ""))?
+        .split_once('|')
+        .map(|(_, name)| name)
+}
+
 // ── The 12-byte StartupApproved record ───────────────────────────────────────
 
 /// Build the record Task Manager writes. Enabled: `02 00 00 00` and eight
@@ -260,7 +274,7 @@ fn registry_items(loc: &Location, out: &mut Vec<StartupItem>) {
             None => true,
         };
         out.push(StartupItem {
-            id: make_id(loc, &name),
+            id: reviewed_id(loc, &name, &value.bytes, enabled),
             target: parse_target(&command),
             name,
             command,
@@ -301,8 +315,17 @@ fn folder_items(loc: &Location, out: &mut Vec<StartupItem>) {
             Some(list) => read_approved(base, &format!(r"{APPROVED}\{list}"), &file_name),
             None => true,
         };
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        let revision = format!(
+            "{}:{:?}:{:?}",
+            metadata.len(),
+            metadata.created(),
+            metadata.modified()
+        );
         out.push(StartupItem {
-            id: make_id(loc, &file_name),
+            id: reviewed_id(loc, &file_name, revision.as_bytes(), enabled),
             name,
             command: full.clone(),
             target: full,
@@ -345,7 +368,7 @@ pub fn list() -> Vec<StartupItem> {
 pub fn set_enabled(id: &str, enabled: bool) -> Result<()> {
     let items = list();
     let item = items.iter().find(|i| i.id == id).ok_or_else(|| {
-        Error::not_found("That startup item is no longer there. Refresh the list.")
+        Error::not_found("That startup item changed or disappeared. Refresh the list.")
     })?;
     if !item.can_toggle {
         return Err(Error::refused(
@@ -361,8 +384,8 @@ pub fn set_enabled(id: &str, enabled: bool) -> Result<()> {
     let list_name = loc
         .approved
         .ok_or_else(|| Error::refused("This item cannot be switched."))?;
-    // The value name is whatever follows the location prefix in the id.
-    let value_name = &id[make_id(loc, "").len()..];
+    let value_name = reviewed_name(loc, id)
+        .ok_or_else(|| Error::not_found("That startup item changed. Refresh the list."))?;
 
     write_approved(hive(loc.scope), &format!(r"{APPROVED}\{list_name}"), value_name, enabled)
         .map_err(|e| {
@@ -471,6 +494,15 @@ mod tests {
         assert_eq!(raw.vtype, REG_BINARY);
         write_approved(HKCU, &sub, "Example", true).unwrap();
         assert!(read_approved(HKCU, &sub, "Example"));
+    }
+
+    #[test]
+    fn changed_entry_needs_another_review() {
+        let location = &LOCATIONS[1];
+        let id = reviewed_id(location, "Example|one", b"App", true);
+        assert_eq!(reviewed_name(location, &id), Some("Example|one"));
+        assert_ne!(reviewed_id(location, "Example|one", b"Other", true), id);
+        assert_ne!(reviewed_id(location, "Example|one", b"App", false), id);
     }
 
     #[test]

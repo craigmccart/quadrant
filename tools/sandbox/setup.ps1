@@ -86,16 +86,17 @@ function Invoke-KitElevatedPart {
     Invoke-KitStep 'Copy Quadrant.exe into the sandbox' {
         $source = Join-Path $KitAppSource 'Quadrant.exe'
         if (-not (Test-Path -LiteralPath $source)) {
-            $result.appNote = 'C:\Quadrant\Quadrant.exe is missing. Run build.bat on the host, then restart the sandbox.'
+            $result.appNote = 'C:\Quadrant\Quadrant.exe is missing. Check the mapped build on the host, then restart the sandbox.'
             throw $result.appNote
         }
         foreach ($d in @($KitTest, $KitApp)) {
             if (-not (Test-Path -LiteralPath $d)) { [void](New-Item -ItemType Directory -Path $d -Force) }
         }
         Copy-Item -LiteralPath $source -Destination $KitExe -Force
+        $result.appNote = 'The copied build could not be verified. See the setup log.'
+        $hash = Get-KitVerifiedHash
         $result.appCopied = $true
         $info = Get-Item -LiteralPath $KitExe
-        $hash = (Get-FileHash -LiteralPath $KitExe -Algorithm SHA256).Hash
         $result.appNote = 'Copied ' + $info.Length + ' bytes, built ' + $info.LastWriteTime.ToString('yyyy-MM-dd HH:mm') + ', SHA-256 ' + $hash
         Write-KitLog $result.appNote
     }
@@ -220,6 +221,7 @@ Invoke-KitStep 'Desktop shortcuts' {
     New-KitShortcut -Name '5 Collect pass 2 results' -Script 'collect.ps1' -Arguments '-Pass 2' -RunAs -Description 'Saves pass 2 results to C:\QuadrantResults\pass2.'
     New-KitShortcut -Name 'Take a screenshot' -Script 'shot.ps1' -Hidden -Hotkey 'CTRL+ALT+S' -Description 'Waits 3 seconds, then saves the whole screen. Ctrl+Alt+S also works.'
     New-KitShortcut -Name 'Change a scanned file' -Script 'touch.ps1' -Hidden -Description 'Changes large-changed-after-scan.iso after Quadrant has scanned it.'
+    New-KitShortcut -Name 'Check performance readings' -Script 'diagnostics.ps1' -Description 'Tests the open kit build using temporary CPU, memory and disk activity.'
     New-KitShortcut -Name 'Open the read me' -Script 'view.ps1' -Arguments ('-Path "' + (Join-Path $KitDesktop 'Read me first.txt') + '"') -Hidden
     New-KitShortcut -Name 'Open the checklist' -Script 'view.ps1' -Arguments '-Path "C:\QuadrantKit\CHECKLIST.md"' -Hidden
 }
@@ -308,6 +310,7 @@ Add-KitLine '  5 Collect pass 2 results'
 Add-KitLine '  Take a screenshot: waits 3 seconds, then saves the whole screen into'
 Add-KitLine '    C:\QuadrantResults\screenshots. Ctrl+Alt+S should do the same.'
 Add-KitLine '  Change a scanned file: used in one Large Files step.'
+Add-KitLine '  Check performance readings: run only with Quadrant open and idle.'
 Add-KitLine ''
 Add-KitLine 'Everything you need to keep ends up in C:\QuadrantResults, which is'
 Add-KitLine 'C:\QuadrantSandbox\results on the host. The rest vanishes when the'

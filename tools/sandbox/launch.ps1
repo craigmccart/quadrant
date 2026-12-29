@@ -31,6 +31,14 @@ if (-not (Test-Path -LiteralPath $KitExe)) {
     Show-KitMessage "Quadrant.exe is not in C:\QuadrantTest\App.`r`n`r`nSee ""Read me first"" on the desktop." -Warning
     exit 1
 }
+try {
+    $hash = Get-KitVerifiedHash
+    Write-KitLog ('Verified mapped build SHA-256 ' + $hash)
+} catch {
+    Write-KitLog $_.Exception.Message 'PROBLEM'
+    Show-KitMessage 'The kit could not verify the build. Check the launch log and start a fresh sandbox.' -Warning
+    exit 1
+}
 
 $running = Get-KitQuadrantProcess
 if ($null -ne $running) {

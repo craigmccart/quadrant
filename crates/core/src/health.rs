@@ -61,6 +61,7 @@ fn space_pillar(junk: &CleanScan, sys: &SystemOverview) -> Pillar {
             .starts_with(&system_drive.to_ascii_uppercase())
     });
 
+    let mut low_space = None;
     let mut facts = vec![
         fact("Safe to clear now", fmt_bytes(junk.safe_bytes)),
         fact(
@@ -77,6 +78,17 @@ fn space_pillar(junk: &CleanScan, sys: &SystemOverview) -> Pillar {
                 p if p < 25.0 => 10.0,
                 _ => 0.0,
             };
+            // A nearly full drive may have no eligible junk at all. Show the
+            // drive itself and let Disk Map account for the rest of its use.
+            if free_pct < 15.0 {
+                low_space = Some((
+                    fmt_bytes(d.free_bytes),
+                    format!(
+                        "free on {} ({free_pct:.0}%)",
+                        d.mount.trim_end_matches('\\')
+                    ),
+                ));
+            }
             facts.push(fact(
                 &format!("Free on {}", d.mount.trim_end_matches('\\')),
                 format!("{} ({free_pct:.0}%)", fmt_bytes(d.free_bytes)),
@@ -84,17 +96,26 @@ fn space_pillar(junk: &CleanScan, sys: &SystemOverview) -> Pillar {
         }
     }
 
+    let (headline, caption, page, action) = match low_space {
+        Some((size, detail)) => (size, detail, "disk", "Review disk map"),
+        None => (
+            fmt_bytes(junk.safe_bytes),
+            "of junk that is safe to clear".into(),
+            "junk",
+            "Review junk",
+        ),
+    };
     let score = to_score(penalty);
     Pillar {
         id: "space".into(),
         label: "Space".into(),
         score,
         status: status_for(score),
-        headline: fmt_bytes(junk.safe_bytes),
-        caption: "of junk that is safe to clear".into(),
+        headline,
+        caption,
         facts,
-        page: "junk".into(),
-        action_label: "Review junk".into(),
+        page: page.into(),
+        action_label: action.into(),
     }
 }
 
@@ -143,16 +164,25 @@ fn speed_pillar(startup: &[StartupItem], sys: &SystemOverview) -> Pillar {
     let enabled = startup.iter().filter(|s| s.enabled).count();
     let mut penalty = (enabled.saturating_sub(STARTUP_COMFORTABLE) as f64 * 4.0).min(40.0);
 
-    let mut facts = vec![fact("Switched off", (startup.len() - enabled).to_string())];
+    let mut facts = vec![
+        fact("Enabled startup apps", enabled.to_string()),
+        fact("Switched off", (startup.len() - enabled).to_string()),
+    ];
 
-    if sys.ram_total_bytes > 0 {
+    let mut high_memory = None;
+    if sys.ram_total_bytes > 0 && sys.ram_used_bytes <= sys.ram_total_bytes {
         let used_pct = sys.ram_used_bytes as f64 / sys.ram_total_bytes as f64 * 100.0;
         penalty += match used_pct {
             p if p > 92.0 => 25.0,
             p if p > 85.0 => 15.0,
             _ => 0.0,
         };
+        if used_pct > 85.0 {
+            high_memory = Some(format!("{used_pct:.0}%"));
+        }
         facts.push(fact("Memory in use", format!("{used_pct:.0}%")));
+    } else {
+        facts.push(fact("Memory in use", "Unavailable"));
     }
     if sys.uptime_secs > 0 {
         let days = sys.uptime_secs / 86_400;
@@ -164,21 +194,37 @@ fn speed_pillar(startup: &[StartupItem], sys: &SystemOverview) -> Pillar {
         facts.push(fact("Since last restart", fmt_duration(sys.uptime_secs)));
     }
 
+    // One reading warrants a closer look. It cannot tell us which app
+    // caused a slowdown or whether the load was sustained.
+    let (headline, caption, page, action) = match high_memory {
+        Some(used) => (
+            used,
+            "of memory in use at the check",
+            "system",
+            "Check performance",
+        ),
+        None => (
+            enabled.to_string(),
+            if enabled == 1 {
+                "app starts with Windows"
+            } else {
+                "apps start with Windows"
+            },
+            "startup",
+            "Review startup",
+        ),
+    };
     let score = to_score(penalty);
     Pillar {
         id: "speed".into(),
         label: "Speed".into(),
         score,
         status: status_for(score),
-        headline: enabled.to_string(),
-        caption: if enabled == 1 {
-            "app starts with Windows".into()
-        } else {
-            "apps start with Windows".into()
-        },
+        headline,
+        caption: caption.into(),
         facts,
-        page: "startup".into(),
-        action_label: "Review startup".into(),
+        page: page.into(),
+        action_label: action.into(),
     }
 }
 
@@ -334,6 +380,7 @@ pub fn run(opts: CleanOptions, ctx: &Ctx) -> Result<HealthReport> {
 
     ctx.step("Reading system details", 0.95);
     let sys = system::overview();
+    check_cancel()?;
 
     let (overall, status, summary, pillars) = score(&junk, &privacy, &startup_items, &checks, &sys);
 
@@ -461,6 +508,24 @@ mod tests {
     }
 
     #[test]
+    fn low_space_opens_the_drive_even_when_there_is_nothing_to_clean() {
+        let empty = scan(Area::Junk, 0, 0, 0);
+        for free in [0, 5, 14] {
+            let p = space_pillar(&empty, &system(free, 40, 1));
+            assert_eq!(p.page, "disk");
+            assert_eq!(p.action_label, "Review disk map");
+            assert_eq!(p.headline, format!("{free} B"));
+            assert!(p.caption.starts_with("free on "));
+            assert!(p.caption.ends_with(&format!("({free}%)")));
+            assert_eq!(p.status, Status::Attention);
+        }
+        let junk = scan(Area::Junk, 10 * GB as u64, 0, 1);
+        let p = space_pillar(&junk, &system(15, 40, 1));
+        assert_eq!(p.page, "junk");
+        assert_eq!(p.headline, "10.0 GB");
+    }
+
+    #[test]
     fn privacy_can_never_cost_more_than_thirty() {
         let p = privacy_pillar(&scan(Area::Privacy, 0, 0, 1_000_000));
         assert_eq!(p.score, 70);
@@ -482,6 +547,36 @@ mod tests {
             item.enabled = false;
         }
         assert_eq!(speed_pillar(&items, &system(60, 40, 1)).score, 100);
+    }
+
+    #[test]
+    fn high_memory_explains_the_reading_and_opens_system() {
+        let p = speed_pillar(&[], &system(60, 93, 1));
+        assert_eq!(p.score, 75);
+        assert_eq!(p.status, Status::Attention);
+        assert_eq!(p.headline, "93%");
+        assert!(p.caption.contains("memory"));
+        assert_eq!(p.page, "system");
+        assert_eq!(p.action_label, "Check performance");
+        assert_eq!(
+            speed_pillar(&startup_items(9), &system(60, 86, 1)).page,
+            "system"
+        );
+    }
+
+    #[test]
+    fn ordinary_or_missing_memory_does_not_mask_startup_load() {
+        let mut sys = system(60, 85, 1);
+        let apps = startup_items(12);
+        assert_eq!(speed_pillar(&apps, &sys).page, "startup");
+        sys.ram_total_bytes = 0;
+        let p = speed_pillar(&apps, &sys);
+        assert_eq!(p.page, "startup");
+        assert_eq!(p.headline, "12");
+        assert!(p
+            .facts
+            .iter()
+            .any(|f| f.label == "Memory in use" && f.value == "Unavailable"));
     }
 
     #[test]

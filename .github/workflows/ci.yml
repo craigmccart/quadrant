@@ -48,7 +48,13 @@ jobs:
   build:
     name: clippy, test, release build
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    # Check and test the same target and native runtime as the portable build.
+    # One profile avoids compiling the CPU engine a second time on cold runners.
+    env:
+      LLAMA_STATIC_CRT: "1"
+      CMAKE_MSVC_RUNTIME_LIBRARY: MultiThreaded
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-Ctarget-feature=+crt-static"
     permissions:
       contents: read
     steps:
@@ -68,15 +74,26 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
+      - name: Locate LLVM for the local CPU runtime
+        shell: pwsh
+        run: |
+          $llvm = Join-Path $env:ProgramFiles "LLVM\bin"
+          if (!(Test-Path -LiteralPath (Join-Path $llvm "libclang.dll"))) {
+            throw "libclang.dll is required for the local CPU runtime"
+          }
+          "LIBCLANG_PATH=$llvm" >> $env:GITHUB_ENV
+          "CMAKE_BUILD_PARALLEL_LEVEL=4" >> $env:GITHUB_ENV
+          cmake --version
+
       - name: cargo clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc --release --locked -- -D warnings
 
       - name: Check Windows licence notices
         run: python tools/build-notices.py --check
 
       # The two tests using the real Recycle Bin are isolated from CI.
       - name: cargo test
-        run: cargo test -p quadrant-core --locked
+        run: cargo test -p quadrant-core --target x86_64-pc-windows-msvc --release --locked
 
       - name: cargo build --release
-        run: cargo build --release -p quadrant --locked
+        run: cargo build --target x86_64-pc-windows-msvc --release -p quadrant --locked

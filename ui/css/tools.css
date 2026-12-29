@@ -17,6 +17,7 @@
 }
 .dup-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s3);
   padding: var(--s3) var(--s4) var(--s3) var(--s5);
@@ -24,12 +25,9 @@
   border-bottom: 1px solid var(--border);
 }
 .dup-name {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 12rem;
   font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
   user-select: text;
 }
 .dup-meta {
@@ -50,8 +48,9 @@
 }
 .dup-path {
   min-width: 0;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
+.dup-path .path { white-space: pre-wrap; word-spacing: normal; }
 .dup-fate {
   font-size: var(--text-xs);
   font-weight: 700;
@@ -59,10 +58,6 @@
 }
 .dup-files li.is-going .dup-fate {
   color: var(--warn);
-}
-.dup-files li.is-going .path {
-  text-decoration: line-through;
-  text-decoration-color: var(--fg-subtle);
 }
 .dup-more {
   border: 1px solid var(--border);
@@ -372,6 +367,11 @@
 }
 
 @media (max-width: 1040px) {
+  .setting:not(.setting-stack) { flex-wrap: wrap; }
+  .setting:not(.setting-stack) > .setting-text { flex-basis: 12rem; }
+  .dup-files li { gap: var(--s2); }
+  .check-row { padding-inline: var(--s3); }
+  .dir-row { gap: var(--s2); }
   .system-grid {
     grid-template-columns: minmax(0, 1fr);
   }

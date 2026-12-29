@@ -337,7 +337,13 @@ pub fn parse_csv(text: &str) -> Result<Vec<TaskItem>> {
             !status.eq_ignore_ascii_case("Disabled")
         };
         let (folder, name) = split_path(&path);
+        let action = c.get(&rec, c.action);
+        let author = c.get(&rec, c.author);
+        let id = blake3::hash(format!("{path}\0{author}\0{action}\0{enabled}").as_bytes())
+            .to_hex()
+            .to_string();
         let item = TaskItem {
+            id,
             path,
             name,
             folder,
@@ -346,8 +352,8 @@ pub fn parse_csv(text: &str) -> Result<Vec<TaskItem>> {
             next_run: c.get(&rec, c.next_run),
             last_run: c.get(&rec, c.last_run),
             last_result: c.get(&rec, c.last_result),
-            author: c.get(&rec, c.author),
-            action: c.get(&rec, c.action),
+            author,
+            action,
         };
         match slot {
             Some(i) => out[i] = (item, rank),
@@ -388,14 +394,14 @@ fn change_error(stderr: &str) -> Error {
     }
 }
 
-/// Enable or disable a task. `path` must match a task in a fresh `list()`,
+/// Enable or disable a task. `id` must match a task in a fresh `list()`,
 /// otherwise `Error::NotFound`. Tasks owned by the system need administrator
 /// rights: `Error::Denied` without.
-pub fn set_enabled(path: &str, enabled: bool) -> Result<()> {
+pub fn set_enabled(id: &str, enabled: bool) -> Result<()> {
     let task = list()?
         .into_iter()
-        .find(|t| t.path == path)
-        .ok_or_else(|| Error::not_found("That task is no longer there. Refresh the list."))?;
+        .find(|t| t.id == id)
+        .ok_or_else(|| Error::not_found("That task changed or disappeared. Refresh the list."))?;
     let flag = if enabled { "/ENABLE" } else { "/DISABLE" };
     // Each argument is passed on its own: no shell is involved. schtasks is
     // started by its full path in the real System folder, never by bare name.
@@ -428,6 +434,19 @@ mod tests {
         "\"PC\",\"\\Zed\\Node job\",\"N/A\",\"Ready\",\"Interactive only\",\"N/A\",\"1\",\"me\",\"C:\\Program Files\\nodejs\\node.exe \"C:\\Jobs\\cli.ts\" run nightly\",\"N/A\",\"N/A\",\"Enabled\"\r\n",
         "\"PC\",\"\\Zed\\Installer\",\"N/A\",\"Ready\",\"Interactive only\",\"N/A\",\"0\",\"Vendor\",\"\"%ProgramFiles%\\Vendor\\inst.exe\" \",\"N/A\",\"N/A\",\"Enabled\"\r\n",
     );
+
+    #[test]
+    fn reviewed_task_expires_if_the_action_or_state_changes() {
+        let original = parse_csv(SAMPLE).unwrap();
+        for replacement in [
+            SAMPLE.replace("armsvc.exe", "changed.exe"),
+            SAMPLE.replace("Enabled", "Disabled"),
+        ] {
+            let other = parse_csv(&replacement).unwrap();
+            assert_eq!(original[0].path, other[0].path);
+            assert_ne!(original[0].id, other[0].id);
+        }
+    }
 
     #[test]
     fn parses_verbose_csv() {

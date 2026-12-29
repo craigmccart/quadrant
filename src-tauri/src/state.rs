@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use quadrant_core::assistant::Evidence;
 use quadrant_core::diskmap::DiskTree;
 use quadrant_core::model::{CleanScan, DupScan, LargeScan};
 use quadrant_core::system::LiveSampler;
@@ -18,6 +19,8 @@ pub const TASKS: &[&str] = &[
     "large",
     "duplicates",
     "remove",
+    "diagnose",
+    "local_ai",
 ];
 
 pub struct AppState {
@@ -31,6 +34,10 @@ pub struct AppState {
     /// The last junk scan, for the optional AI advice.
     pub junk: Mutex<Option<CleanScan>>,
     pub sampler: Mutex<LiveSampler>,
+    /// Short-lived evidence only. A change invalidates outstanding answers.
+    pub evidence: Mutex<(u64, Evidence)>,
+    /// Inference and model setup must not pollute a performance sample.
+    pub assistant_busy: Mutex<()>,
 }
 
 impl AppState {
@@ -45,7 +52,16 @@ impl AppState {
             dups: Mutex::new(None),
             junk: Mutex::new(None),
             sampler: Mutex::new(LiveSampler::new()),
+            evidence: Mutex::default(),
+            assistant_busy: Mutex::new(()),
         }
+    }
+
+    pub fn invalidate(&self) {
+        let mut data = self.evidence.lock().unwrap_or_else(|p| p.into_inner());
+        data.0 = data.0.wrapping_add(1);
+        data.1 = Evidence::default();
+        *self.junk.lock().unwrap_or_else(|p| p.into_inner()) = None;
     }
 
     /// The cancel flag for a task, reset ready for a new run.

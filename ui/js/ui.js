@@ -66,6 +66,19 @@ export function pageHead(title, subtitle, ...actions) {
   );
 }
 
+/** A guided review moves focus and highlights the item without activating it. */
+export function focusReview(row) {
+  if (!row) {
+    toast("That result is no longer available. Scan again to review it.", "info");
+    return;
+  }
+  row.tabIndex = -1;
+  row.classList.add("review-focus");
+  row.addEventListener("blur", () => row.classList.remove("review-focus"), { once: true });
+  row.scrollIntoView({ block: "center" });
+  row.focus({ preventScroll: true });
+}
+
 export function note(tone, text, action) {
   const iconName = tone === "attention" ? "attention" : tone === "problem" ? "problem" : "info";
   return h("div", { class: `note ${tone}` }, icon(iconName), h("div", { class: "note-body" }, text), action);
@@ -120,8 +133,8 @@ export function segmented(options, current, onChange, label) {
           {
             type: "button",
             "aria-pressed": String(opt.value === value),
-            onclick: () => {
-              render(opt.value);
+            onclick: (event) => {
+              for (const item of group.children) item.setAttribute("aria-pressed", String(item === event.currentTarget));
               onChange(opt.value);
             },
           },
@@ -142,7 +155,7 @@ export function checkbox(checked, onChange, label, disabled = false) {
     checked,
     disabled,
     "aria-label": label,
-    onchange: (e) => onChange(e.target.checked),
+    onchange: (e) => onChange(e.target.checked, e.target),
     onclick: (e) => e.stopPropagation(),
   });
 }
@@ -256,6 +269,8 @@ export async function restartAsAdmin() {
 
 // ── Dialogs ─────────────────────────────────────────────────────────────────
 
+let nextDialogId = 0;
+
 /**
  * A modal dialog built on <dialog>, which gives focus trapping and Escape
  * for free. Resolves with the value of the button pressed, or null if the
@@ -265,11 +280,12 @@ export async function restartAsAdmin() {
 export function dialog({ title, body, buttons, wide }) {
   return new Promise((resolve) => {
     let result = null;
+    const id = "dialog-title-" + ++nextDialogId;
     const el = h(
       "dialog",
-      { class: "dialog", style: wide ? { width: "min(720px, calc(100vw - 48px))" } : undefined },
-      h("div", { class: "dialog-head" }, h("h2", { class: "dialog-title" }, title)),
-      h("div", { class: "dialog-body" }, body),
+      { class: "dialog", "aria-labelledby": id, style: wide ? { width: "min(720px, calc(100vw - 48px))" } : undefined },
+      h("div", { class: "dialog-head" }, h("h2", { class: "dialog-title", id }, title)),
+      h("div", { class: "dialog-body", tabIndex: 0, role: "region", "aria-labelledby": id }, body),
       h(
         "div",
         { class: "dialog-foot" },
@@ -349,7 +365,30 @@ export function table(columns, opts = {}) {
   const thead = h("thead");
   const tbody = h("tbody");
   const foot = h("div", { class: "table-foot" });
-  const el = h("div", { class: "table-wrap" }, h("div", { class: "table-scroll" }, h("table", { class: "table" }, thead, tbody)), foot);
+  const scroll = h("div", { class: "table-scroll", role: "region", "aria-label": "Results table" },
+    h("table", { class: "table" }, thead, tbody));
+  // Windows can hide scrollbars. At larger text sizes the last columns
+  // (including actions) should still be discoverable without a trackpad.
+  const pan = (dir) => scroll.scrollBy({ left: dir * scroll.clientWidth * 0.8 });
+  const previous = button("Previous columns", { icon: "chevron-right", size: "sm", variant: "quiet", onClick: () => pan(-1) });
+  const more = button("More columns", { iconAfter: "chevron-right", size: "sm", variant: "quiet", onClick: () => pan(1) });
+  const controls = h("div", { class: "table-pan", hidden: true }, previous, more);
+  function updatePan() {
+    const current = document.activeElement;
+    const overflow = scroll.scrollWidth - scroll.clientWidth;
+    controls.hidden = overflow <= 1;
+    scroll.tabIndex = controls.hidden ? -1 : 0;
+    previous.disabled = scroll.scrollLeft < 1;
+    more.disabled = scroll.scrollLeft >= overflow - 1;
+    if (controls.contains(current) && current.disabled) {
+      (controls.hidden ? scroll : current === more ? previous : more).focus({ preventScroll: true });
+    }
+  }
+  const resize = new ResizeObserver(updatePan);
+  resize.observe(scroll);
+  resize.observe(scroll.firstChild);
+  scroll.addEventListener("scroll", updatePan);
+  const el = h("div", { class: "table-wrap" }, controls, scroll, foot);
 
   const cellClass = (col) => [col.align === "right" && "right", col.tight && "tight", col.wrap && "wrap", col.mono && "mono"].filter(Boolean).join(" ");
 
@@ -375,6 +414,7 @@ export function table(columns, opts = {}) {
                     shown = pageSize;
                     renderHead();
                     renderBody();
+                    thead.rows[0].cells[i].querySelector("button").focus({ preventScroll: true });
                   },
                 },
                 col.label,
@@ -424,14 +464,17 @@ export function table(columns, opts = {}) {
         button("Show more", {
           size: "sm",
           onClick: () => {
+            const firstNew = shown;
             shown += pageSize;
             renderBody();
+            focusReview(tbody.rows[firstNew]);
           },
         })
       );
     } else {
       foot.hidden = true;
     }
+    opts.onVisibleRows?.(visible);
   }
 
   renderHead();
@@ -444,6 +487,14 @@ export function table(columns, opts = {}) {
       renderBody();
     },
     refresh: renderBody,
+    focusRow(predicate) {
+      const index = sorted().findIndex(predicate);
+      if (index >= shown) {
+        shown = Math.ceil((index + 1) / pageSize) * pageSize;
+        renderBody();
+      }
+      focusReview(tbody.rows[index]);
+    },
   };
 }
 

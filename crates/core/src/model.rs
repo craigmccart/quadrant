@@ -251,6 +251,9 @@ pub struct DiskScanSummary {
 #[serde(rename_all = "camelCase")]
 pub struct FoundFile {
     pub id: u32,
+    /// Only the saved scan may authorise removal of this exact file.
+    #[serde(skip)]
+    pub(crate) identity: Option<crate::fsops::FileIdentity>,
     pub path: String,
     /// File name only.
     pub name: String,
@@ -286,6 +289,9 @@ pub struct DupGroup {
     pub bytes: u64,
     /// First 16 hex characters of the content hash.
     pub hash: String,
+    /// The full digest is needed to recheck the copy the user wants to keep.
+    #[serde(skip)]
+    pub(crate) digest: blake3::Hash,
     /// Two or more identical files, oldest first.
     pub files: Vec<FoundFile>,
     /// bytes * (copies - 1)
@@ -419,7 +425,9 @@ pub struct Program {
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskItem {
-    /// Full task path, for example `\Adobe\Updater`. This is the id.
+    /// Identity of the entry and action reviewed by the user.
+    pub id: String,
+    /// Full task path, for example `\Adobe\Updater`.
     pub path: String,
     pub name: String,
     /// Folder part of the path, `\` for the root.

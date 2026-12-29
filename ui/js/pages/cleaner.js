@@ -4,9 +4,9 @@
 import { api, onProgress } from "../api.js";
 import { h, icon, fill } from "../dom.js";
 import * as fmt from "../format.js";
-import { app, cleanOptions, on, setBusy, settings } from "../store.js";
+import { app, cleanOptions, on, setBusy, settings, emit } from "../store.js";
 import { navigate } from "../router.js";
-import { button, pageHead, emptyState, busyPanel, stats, riskChip, chip, checkbox, showError, revealButton, note } from "../ui.js";
+import { button, pageHead, emptyState, busyPanel, stats, riskChip, chip, checkbox, showError, revealButton, note, focusReview } from "../ui.js";
 import { runClean } from "../cleanflow.js";
 
 const COPY = {
@@ -14,9 +14,9 @@ const COPY = {
     id: "junk",
     label: "Junk Cleaner",
     icon: "junk",
-    subtitle: "Temporary files, caches and leftovers that are taking up space. Nothing is removed until you choose it.",
+    subtitle: "Review whole categories before clearing them. You can untick any of the suggested categories.",
     emptyTitle: "Find out what can go",
-    emptyText: "Quadrant measures temporary files, browser caches, crash dumps, old logs and more. It shows you every category, and the files inside, before anything is cleared.",
+    emptyText: "Scan for temporary files, caches, crash dumps and old logs. Expand a category to preview its largest files.",
     scanLabel: "Scan for junk",
     unit: "bytes",
   },
@@ -76,8 +76,8 @@ function makePage(area) {
         fill(actions);
         return;
       }
-      if (!scan) {
-        fill(actions, button(copy.scanLabel, { variant: "primary", icon: "search", onClick: runScan }));
+      if (!scan || scan.categories.every(isEmpty)) {
+        fill(actions, button(scan ? "Scan again" : copy.scanLabel, { variant: "primary", icon: "search", onClick: runScan }));
         return;
       }
       const picks = chosen();
@@ -90,6 +90,7 @@ function makePage(area) {
     }
 
     function fileList(id) {
+      const source = scan;
       const host = h("div", { class: "file-list-host" }, h("p", { class: "subtle" }, "Listing files"));
       const show = (result) => {
         if (result.files.length === 0) {
@@ -98,14 +99,14 @@ function makePage(area) {
         }
         fill(
           host,
+          result.truncated && note("info", `Previewing the largest ${fmt.count(result.files.length)} of ${fmt.count(result.totalItems)} files. Clearing this category includes every eligible file.`),
           h(
             "ul",
             { class: "file-list" },
             result.files.map((f) =>
-              h("li", null, h("span", { class: "path", title: f.path }, fmt.midPath(f.path, 86)), h("span", { class: "subtle num" }, fmt.date(f.modified)), h("span", { class: "mono" }, fmt.bytes(f.bytes)), revealButton(f.path))
+              h("li", null, h("bdi", { class: "path", dir: "ltr" }, f.path), h("span", { class: "subtle num" }, fmt.date(f.modified)), h("span", { class: "mono" }, fmt.bytes(f.bytes)), revealButton(f.path))
             )
-          ),
-          result.truncated && h("p", { class: "subtle" }, `Showing the ${fmt.count(result.files.length)} biggest of ${fmt.count(result.totalItems)}.`)
+          )
         );
       };
       if (fileCache.has(id)) show(fileCache.get(id));
@@ -113,6 +114,7 @@ function makePage(area) {
         api
           .cleanFiles(id, cleanOptions())
           .then((result) => {
+            if (source !== scan) return;
             fileCache.set(id, result);
             show(result);
           })
@@ -128,10 +130,22 @@ function makePage(area) {
         if (open) expanded.delete(c.id);
         else expanded.add(c.id);
         renderList();
+        findCategory(c.id)?.querySelector("button").focus({ preventScroll: true });
       };
+      const details = button((open ? "Hide details for " : "Show details for ") + c.label, {
+        icon: open ? "chevron-up" : "chevron-down",
+        iconOnly: true,
+        variant: "quiet",
+        size: "sm",
+        onClick: (e) => {
+          e.stopPropagation();
+          toggleOpen();
+        },
+      });
+      details.setAttribute("aria-expanded", String(open));
       const main = h(
         "div",
-        { class: `clean-row ${empty ? "is-zero" : ""}`, onclick: toggleOpen },
+        { class: `clean-row ${empty ? "is-zero" : ""}`, dataset: { categoryId: c.id }, onclick: toggleOpen },
         checkbox(selected.has(c.id), (on_) => {
           if (on_) selected.add(c.id);
           else selected.delete(c.id);
@@ -158,16 +172,7 @@ function makePage(area) {
           h("div", { class: empty ? null : "mono" }, empty ? "Nothing" : c.bytes > 0 ? fmt.bytes(c.bytes) : fmt.count(c.itemCount)),
           !empty && h("div", { class: "clean-count num" }, c.bytes > 0 ? fmt.plural(c.itemCount, "file") : c.itemCount === 1 ? "entry" : "entries")
         ),
-        button(open ? "Hide details" : "Show details", {
-          icon: open ? "chevron-up" : "chevron-down",
-          iconOnly: true,
-          variant: "quiet",
-          size: "sm",
-          onClick: (e) => {
-            e.stopPropagation();
-            toggleOpen();
-          },
-        })
+        details
       );
       if (!open) return main;
       return [
@@ -176,7 +181,7 @@ function makePage(area) {
           "div",
           { class: "clean-detail" },
           h("p", { class: "clean-note" }, icon("info"), c.note),
-          c.canList && !empty ? fileList(c.id) : !c.canList && h("p", { class: "subtle" }, "This one is a list kept by Windows rather than files on disk, so there is nothing to show individually."),
+          c.canList && !empty ? fileList(c.id) : !c.canList && c.id !== "recycle-bin" && h("p", { class: "subtle" }, "Windows keeps this list in the registry. The whole list will be cleared."),
           c.id === "recycle-bin" && button("Open the Recycle Bin", { size: "sm", icon: "external", onClick: () => api.openKnown("recycle-bin").catch(showError) })
         ),
       ];
@@ -185,6 +190,7 @@ function makePage(area) {
     const summaryHost = h("div");
     const listHost = h("div", { class: "stack" });
     const adviceHost = h("div");
+    const findCategory = (id) => [...listHost.querySelectorAll(".clean-row")].find((entry) => entry.dataset.categoryId === id);
 
     function renderSummary() {
       const picks = chosen();
@@ -246,7 +252,7 @@ function makePage(area) {
         h(
           "section",
           { class: "panel advice" },
-          h("div", { class: "panel-head" }, icon("sparkles"), h("h2", { class: "section-title" }, "A second opinion"), button("Ask local model", { size: "sm", icon: "sparkles", onClick: ask })),
+          h("div", { class: "panel-head" }, h("h2", { class: "section-title" }, "Explain this scan"), button("Ask local model", { size: "sm", onClick: ask })),
           h("div", { class: "panel-pad" }, box)
         )
       );
@@ -257,12 +263,12 @@ function makePage(area) {
       renderActions();
       if (running) return;
       if (!scan) {
-        fill(body, emptyState({ icon: copy.icon, title: copy.emptyTitle, text: copy.emptyText, action: button(copy.scanLabel, { variant: "primary", size: "lg", icon: "search", onClick: runScan }) }));
+        fill(body, emptyState({ icon: copy.icon, title: copy.emptyTitle, text: copy.emptyText }));
         return;
       }
       const nothing = scan.categories.every(isEmpty);
       if (nothing) {
-        fill(body, emptyState({ icon: "good", title: "Nothing to clear", text: `Quadrant checked ${fmt.plural(scan.categories.length, "category", "categories")} and found nothing worth removing.`, action: button("Scan again", { icon: "refresh", onClick: runScan }) }));
+        fill(body, emptyState({ icon: "good", title: "Nothing to clear", text: `Quadrant checked ${fmt.plural(scan.categories.length, "category", "categories")} and found nothing to clear.` }));
         return;
       }
       fill(body, summaryHost, listHost, adviceHost);
@@ -278,6 +284,8 @@ function makePage(area) {
       const revision = optionsRevision;
       if (running) return;
       running = true;
+      scan = null;
+      emit("categoriesScanned", { pageId: area, scan });
       setBusy(copy.id, true);
       const busy = busyPanel(() => api.cancel(area));
       fill(busyHost, busy.el);
@@ -286,7 +294,12 @@ function makePage(area) {
       const stop = onProgress(area, busy.update);
       try {
         const next = await api.cleanScan(area, cleanOptions());
-        if (optionsRevision === revision) adopt(next);
+        if (optionsRevision === revision) {
+          adopt(next);
+          // Health Check publishes its own results. Opening its categories
+          // again must not invalidate the question that brought us here.
+          emit("categoriesScanned", { pageId: area, scan });
+        }
       } catch (err) {
         showError(err);
       } finally {
@@ -306,6 +319,7 @@ function makePage(area) {
         const report = await runClean(area, picks, (p) => {
           if (!running) {
             running = true;
+            body.inert = true;
             setBusy(copy.id, true);
             fill(busyHost, busy.el);
             renderActions();
@@ -313,12 +327,14 @@ function makePage(area) {
           busy.update(p);
         });
         running = false;
+        body.inert = false;
         setBusy(copy.id, false);
         fill(busyHost);
         // Measure again so the page shows what is really left.
         if (report) await runScan();
       } catch (err) {
         running = false;
+        body.inert = false;
         setBusy(copy.id, false);
         fill(busyHost);
         showError(err);
@@ -345,6 +361,7 @@ function makePage(area) {
       if (key === "tempMinAgeHours") {
         optionsRevision++;
         scan = null;
+        emit("categoriesScanned", { pageId: area, scan });
         if (!running) render();
       }
     });
@@ -352,7 +369,24 @@ function makePage(area) {
     render();
     adoptFromHealth();
 
-    return { onShow: adoptFromHealth };
+    on("removed", () => {
+      optionsRevision++;
+      scan = null;
+      emit("categoriesScanned", { pageId: area, scan });
+      if (!running) render();
+    });
+    return {
+      onShow(params) {
+        adoptFromHealth();
+        if (params?.categoryId == null) return;
+        const row = scan && !running && body.contains(listHost) && findCategory(params.categoryId);
+        if (row) {
+          expanded.add(params.categoryId);
+          renderList();
+        }
+        focusReview(row && findCategory(params.categoryId));
+      },
+    };
   }
 
   return { id: copy.id, label: copy.label, icon: copy.icon, mount };
