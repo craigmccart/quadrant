@@ -10,9 +10,10 @@
   gap: var(--s3);
 }
 .dup-group {
-  border: 1px solid var(--border);
+  border: 1px solid var(--panel-edge);
   border-radius: var(--r-md);
-  background: var(--surface);
+  background: var(--panel);
+  box-shadow: var(--lift);
   overflow: hidden;
 }
 .dup-head {
@@ -26,7 +27,7 @@
 }
 .dup-name {
   flex: 1 1 12rem;
-  font-weight: 700;
+  font-weight: 600;
   overflow-wrap: anywhere;
   user-select: text;
 }
@@ -53,7 +54,7 @@
 .dup-path .path { white-space: pre-wrap; word-spacing: normal; }
 .dup-fate {
   font-size: var(--text-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--good);
 }
 .dup-files li.is-going .dup-fate {
@@ -88,9 +89,10 @@
   flex-direction: column;
   gap: var(--s2);
   padding: var(--s4);
-  border: 1px solid var(--border);
+  border: 1px solid var(--panel-edge);
   border-radius: var(--r-md);
-  background: var(--surface);
+  background: var(--panel);
+  box-shadow: var(--lift);
   color: inherit;
   text-align: left;
   transition: border-color var(--fast), background var(--fast);
@@ -103,8 +105,26 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
-.drive-card .drive-top {
-  margin-bottom: 0;
+/* A drive's name, kind and free space, on Disk Map cards and on System. */
+.drive-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+}
+.drive-name {
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+.drive-label {
+  margin-left: var(--s2);
+  font-weight: 400;
+  color: var(--fg-muted);
+}
+.drive-free {
+  flex-basis: 100%;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
 }
 .drive-card-foot {
   font-size: var(--text-sm);
@@ -152,7 +172,7 @@
   background: var(--c);
 }
 .typelegend b {
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .crumbs {
@@ -178,16 +198,17 @@
 .crumbs .here {
   padding: 3px 6px;
   color: var(--fg);
-  font-weight: 700;
+  font-weight: 600;
 }
 .crumbs .sep {
   color: var(--fg-subtle);
 }
 
 .dir-list {
-  border: 1px solid var(--border);
+  border: 1px solid var(--panel-edge);
   border-radius: var(--r-md);
-  background: var(--surface);
+  background: var(--panel);
+  box-shadow: var(--lift);
   overflow: hidden;
 }
 .dir-row {
@@ -222,7 +243,7 @@
 }
 .dir-size {
   text-align: right;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 .dir-pct,
@@ -235,9 +256,10 @@
 /* ── Security ───────────────────────────────────────────────────────────── */
 
 .check-list {
-  border: 1px solid var(--border);
+  border: 1px solid var(--panel-edge);
   border-radius: var(--r-md);
-  background: var(--surface);
+  background: var(--panel);
+  box-shadow: var(--lift);
   overflow: hidden;
 }
 .check-row {
@@ -277,7 +299,7 @@
   color: var(--fg-muted);
 }
 .check-summary {
-  font-weight: 700;
+  font-weight: 600;
 }
 .check-detail {
   margin-top: 2px;
@@ -315,6 +337,14 @@
   transition: width 600ms var(--ease-out);
 }
 
+.system-drives {
+  display: grid;
+  gap: var(--s5);
+}
+.system-drives .drive-top {
+  margin-bottom: var(--s2);
+}
+
 /* ── Settings ───────────────────────────────────────────────────────────── */
 
 .settings {
@@ -338,7 +368,7 @@
   min-width: 0;
 }
 .setting-name {
-  font-weight: 650;
+  font-weight: 600;
 }
 .setting-help {
   margin-top: 2px;

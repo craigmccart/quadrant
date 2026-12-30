@@ -120,7 +120,7 @@ function mount(root) {
           "div",
           { class: "setting setting-stack" },
           h("div", { class: "setting-text" }, h("div", { class: "setting-name" }, `Quadrant ${app.version}`), h("div", { class: "setting-help" }, "By sonofg0tham. Quadrant keeps a short history of what it has cleaned in your local app data folder, with counts and sizes only. The optional advice comes from a model on this PC.")),
-          h("ul", { class: "credits" }, h("li", null, "Typefaces: Fraunces, Schibsted Grotesk and IBM Plex Mono (SIL Open Font Licence)."), h("li", null, "Icons: Lucide and Feather (ISC and MIT licences)."), h("li", null, "Built with Rust and Tauri.")),
+          h("ul", { class: "credits" }, h("li", null, "Icons: Lucide and Feather (ISC and MIT licences)."), h("li", null, "Built with Rust and Tauri.")),
           button("Licences and notices", { size: "sm", onClick: showNotices })
         )
       )

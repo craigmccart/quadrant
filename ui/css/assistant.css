@@ -33,7 +33,7 @@
 .ask-turn + .ask-turn { margin-top: var(--s6); }
 .ask-question { background:var(--surface-2); padding:var(--s3) var(--s4); border-radius:var(--r-md);
   width:fit-content; max-width:95%; margin:0 0 var(--s4) auto; }
-.ask-answer { font-weight: 650; }
+.ask-answer { font-weight: 600; }
 .ask-detail { margin-top:var(--s1); }
 .ask-review { display:flex; gap:var(--s2); flex-wrap:wrap; margin-top:var(--s3); }
 .ask-review:empty { display:none; }
