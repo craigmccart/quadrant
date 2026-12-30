@@ -49,7 +49,8 @@ See the [threat model](threat-model.md) for the implementation and remaining ris
 - **Optional download.** Choosing **Download model** requests a fixed Qwen2.5 Instruct file over HTTPS. Rust enforces the source, allowed delivery hosts, byte count and SHA-256. The download request carries no question or scan data. The host can see ordinary request information such as the source IP address.
 - **Optional Junk Cleaner server.** A separate opt-in feature sends category names, sizes, counts and ratings to a loopback address. Redirects and proxies are disabled. Choose a trusted service because Quadrant cannot control that program's network use.
 - **A locked-down web view.** A strict Content Security Policy, no Tauri plugins, and every element built from text, never from HTML strings.
-- **No other application requests.** There is no telemetry, update check or account.
+- **No other requests from Quadrant's own code.** It has no telemetry, update check or account.
+- **WebView2 connections.** Microsoft WebView2 displays the window and can make its own connections while the app is open, including before any download. Quadrant does not control or inspect them. The Content Security Policy does not let Quadrant's own page load or fetch anything from outside addresses.
 
 ## Contributing safely
 
