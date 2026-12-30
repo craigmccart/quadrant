@@ -16,6 +16,8 @@ Quadrant checks storage, privacy, performance and security on Windows. Ask about
 ![Quadrant Health Check, dark theme](assets/screenshot-dark.png)
 ![Quadrant Health Check, light theme](assets/screenshot-light.png)
 
+Read the [case study](docs/case-study.md) for the security decisions, what testing led to and what is still open.
+
 ## Features
 
 ### Health Check
