@@ -71,7 +71,7 @@ These come from the project's safety model and are not up for negotiation in a p
 - The web view gets no Tauri plugins. New capability means a new command in `src-tauri/src/commands.rs`.
 - The interface builds every element with `h()` from `ui/js/dom.js`, never from HTML strings, because file and program names are untrusted. The Content Security Policy has no `unsafe-inline`.
 - Ask Quadrant uses a fixed set of topics. Supply the answer, figures and review destination from app code. Treat model output and local names as untrusted. Keep inference offline and at standard rights. Test missing, changed and stale results, cancellation and fallback without a model.
-- The sole external request is the optional model download. Keep the source, revision, expected length and SHA-256 in Rust. Validate each HTTPS redirect in `crates/core/src/local_ai/transfer.rs`. Never accept a URL, path or model file from the web view. Keep scan and chat data out of the transfer.
+- The sole external request from Quadrant's own code is the optional model download. Keep the source, revision, expected length and SHA-256 in Rust. Validate each HTTPS redirect in `crates/core/src/local_ai/transfer.rs`. Never accept a URL, path or model file from the web view. Keep scan and chat data out of the transfer. WebView2 can make its own connections, so do not claim that the whole app makes none.
 - The optional Junk Cleaner server is separate. Preserve the loopback, proxy and redirect restrictions in `crates/core/src/ai.rs`. No telemetry, accounts or automatic updates.
 - No npm and no bundler for the interface.
 

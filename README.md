@@ -11,7 +11,7 @@ Quadrant checks storage, privacy, performance and security on Windows. Ask about
 
 > **3.0.0-beta.1 is in testing.** The first Windows download is pending safety checks. The screenshots use example data.
 >
-> Quadrant runs scans and processes questions on this PC. The optional model download needs internet access. WebView2 can make network connections when the app starts. You do not need an account or API key.
+> Quadrant runs scans and processes questions on this PC. The optional model download needs internet access. Microsoft WebView2, which displays the window, can make its own connections while the app is open. You do not need an account or API key.
 
 ![Quadrant Health Check, dark theme](assets/screenshot-dark.png)
 ![Quadrant Health Check, light theme](assets/screenshot-light.png)

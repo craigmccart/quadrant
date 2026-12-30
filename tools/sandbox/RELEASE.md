@@ -12,7 +12,7 @@ See the [development checks and remaining Windows evidence](VERIFICATION.md) bef
 - [ ] Confirm ordinary recycled files can be restored with the original content. On the disabled and undersized bin drives, the original must remain and no permanent deletion may occur. Confirm receipts distinguish moved, permanently deleted and skipped items.
 - [ ] Check junk and privacy cleaning, protected locations, locked and changed files, cancellation, duplicates and startup toggles. Confirm that a change invalidates Health Check. Stop for any unexpected removal, misleading protection result or privilege failure.
 - [ ] Compare [performance readings](DIAGNOSTICS.md) with Windows. Check cancellation, a short spike and sustained load. Record missing counters and any unavailable comparisons. Confirm that high memory opens System and low disk space opens Disk Map.
-- [ ] Use a separate disposable Windows 11 guest for optional model setup, interruption, retry, restart, offline follow-ups and removal. Verify no download before consent and no external requests during inference. Check guidance without the model and after a change invalidates previous results.
+- [ ] Use a separate disposable Windows 11 guest for optional model setup, interruption, retry, restart, offline follow-ups and removal. Verify no download before consent and no external requests during inference. Check inference with networking on as well as off. Record WebView2 connections separately from those made by `Quadrant.exe`. Check guidance without the model and after a change invalidates previous results.
 
 ## Product comparisons
 

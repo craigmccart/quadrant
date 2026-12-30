@@ -24,9 +24,11 @@ What it protects:
 
 **4. Quadrant to the file system and registry.** Between a scan and a clean, files can change. Folders can be swapped for junctions. Another program can hold a file open.
 
-**5. Model setup to the internet.** Only the user-requested download may reach external hosts. The model provider and delivery network can observe the file requested, timing and client IP. They receive no scan or chat content.
+**5. Model setup to the internet.** In Quadrant's own code, only the user-requested download may reach external hosts. The model provider and delivery network can observe the file requested, timing and client IP. They receive no scan or chat content.
 
 **6. Ask Quadrant to the native inference engine.** The app runs the verified model locally with standard rights. The model classifies questions. Only the app resolves a topic into an answer and a permitted review destination.
+
+**7. WebView2 to the internet.** Microsoft WebView2 is a separate runtime that displays the page. Isolated tests recorded it connecting to outside addresses at start-up and while the app was open. The tests recorded addresses and ports, not content or purpose. Quadrant does not control or inspect these connections. The Content Security Policy in `src-tauri/tauri.conf.json` only lets the page load the app's own files and call the Rust core.
 
 ## Main threats and what stops them today
 
@@ -121,7 +123,7 @@ Mitigations in the code:
 - The loopback client disables redirects and proxies. Only Junk Cleaner sends category names, sizes, counts and ratings. It excludes paths and identifying names. See `prompt_carries_categories_only`.
 - Opening Settings reads local model status. The separate Junk Cleaner integration requires opt-in, a server check, model selection and a request for advice.
 - Ask Quadrant accepts the user's question, previous topic and limited context, such as which areas need review and whether a performance check exists. Raw reports and process lists stay outside the model prompt. Anything the user types can be part of that local input.
-- The download code in `local_ai/transfer.rs` accepts the fixed model specification and a file writer. It has no chat or scan input. There is no telemetry or update check.
+- The download code in `local_ai/transfer.rs` accepts the fixed model specification and a file writer. It has no chat or scan input. Quadrant's own code has no telemetry or update check.
 
 ### T10. A model response leads to an unsafe change
 
