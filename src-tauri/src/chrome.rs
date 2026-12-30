@@ -22,14 +22,14 @@ struct Chrome {
 
 // Keep these in step with --bg, --fg and --border in ui/css/tokens.css.
 const DARK: Chrome = Chrome {
-    caption: rgb(19, 18, 16),
-    text: rgb(236, 231, 222),
-    border: rgb(48, 45, 40),
+    caption: rgb(15, 20, 36),
+    text: rgb(238, 242, 251),
+    border: rgb(40, 49, 78),
 };
 const LIGHT: Chrome = Chrome {
-    caption: rgb(246, 243, 238),
-    text: rgb(28, 25, 21),
-    border: rgb(214, 207, 195),
+    caption: rgb(238, 242, 249),
+    text: rgb(17, 26, 48),
+    border: rgb(211, 220, 235),
 };
 
 fn set(hwnd: HWND, attribute: DWMWINDOWATTRIBUTE, colour: COLORREF) {

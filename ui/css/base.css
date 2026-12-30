@@ -72,19 +72,9 @@ td,
   cursor: text;
 }
 
+/* Figures that line up in columns stay in the reading face. */
 .mono {
-  font-family: var(--font-mono);
-  font-variant-numeric: lining-nums;
-}
-
-/* Everything set in the mono font except the spaced-out capitals of .eyebrow. */
-.mono,
-.path,
-.ledger-value,
-.history-freed,
-.crumbs,
-.dir-size {
-  word-spacing: var(--mono-word-spacing);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .num {
@@ -158,7 +148,6 @@ td,
   flex-direction: column;
   min-height: 0;
   background: var(--bg-sidebar);
-  border-right: 1px solid var(--border);
 }
 
 .brand {
@@ -178,7 +167,7 @@ td,
   font-family: var(--font-display);
   font-weight: var(--display-weight);
   font-size: var(--text-xl);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
   line-height: 1;
 }
 
@@ -194,10 +183,8 @@ td,
 
 .nav-group {
   margin: var(--s3) var(--s3) var(--s1);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  font-weight: 600;
   color: var(--fg-subtle);
 }
 
@@ -234,9 +221,9 @@ td,
   color: var(--fg-muted);
 }
 .nav-item[aria-current="page"] {
-  background: var(--accent-soft);
+  background: var(--nav-on);
   color: var(--fg);
-  font-weight: 650;
+  font-weight: 600;
 }
 .nav-item[aria-current="page"] .icon {
   color: var(--accent);
@@ -318,7 +305,7 @@ td,
   min-width: 0;
   min-height: 0;
   /* A faint glow behind the top of every page, so the canvas is not flat. */
-  background: radial-gradient(900px 420px at 18% -8%, var(--glow), transparent 70%), var(--bg);
+  background: var(--canvas);
 }
 
 .page {
@@ -354,10 +341,11 @@ td,
   font-family: var(--font-display);
   font-weight: var(--display-weight);
   font-size: var(--text-2xl);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.018em;
   line-height: 1.15;
 }
 .page-sub {
+  text-wrap: pretty;
   margin-top: var(--s1);
   color: var(--fg-muted);
   max-width: 62ch;
@@ -381,11 +369,8 @@ td,
 }
 
 .eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
   color: var(--fg-subtle);
 }
 

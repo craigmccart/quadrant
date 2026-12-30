@@ -1,10 +1,12 @@
 // Renders the README logo lockups (mark + wordmark) to transparent PNGs,
-// using the app's own bundled Fraunces so the wordmark matches the sidebar.
+// in Segoe UI Variable, the Windows 11 system face, so the wordmark matches the
+// sidebar. Run it on Windows 11.
 //
-// Needs a debug build running with the DevTools port open (see AGENTS.md):
+// Needs a Chromium page with the DevTools port open: a debug build (see
+// AGENTS.md), or Edge started with --headless --remote-debugging-port=9223.
 //   node tools/build-logo.mjs
 // Writes assets/quadrant-logo-dark.png and assets/quadrant-logo-light.png.
-// The app's page is replaced while this runs, so close the app afterwards.
+// That page is replaced while this runs, so close it afterwards.
 
 import { writeFileSync } from "node:fs";
 
@@ -44,8 +46,8 @@ const evaluate = async (expression) => {
 
 // Dark: for dark backgrounds. Light: for light backgrounds.
 const VARIANTS = {
-  dark: { ink: "#ece7de", brass: "#d2a85c" },
-  light: { ink: "#1c1915", brass: "#86600f" },
+  dark: { ink: "#eef2fb", accent: "#62b0ff" },
+  light: { ink: "#111a30", accent: "#0b62cf" },
 };
 
 await send("Emulation.setDeviceMetricsOverride", { width: 900, height: 300, deviceScaleFactor: 4, mobile: false });
@@ -60,7 +62,7 @@ for (const [name, c] of Object.entries(VARIANTS)) {
     document.body.style.background = "transparent";
     document.body.style.margin = "0";
     const wrap = document.createElement("div");
-    Object.assign(wrap.style, { display: "inline-flex", alignItems: "center", gap: "18px", padding: "6px 8px 6px 4px" });
+    Object.assign(wrap.style, { position: "absolute", top: "0", left: "0", width: "max-content", display: "flex", alignItems: "center", gap: "18px", padding: "6px 8px 6px 4px" });
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", "0 0 34 34");
     svg.setAttribute("width", "64");
@@ -75,7 +77,7 @@ for (const [name, c] of Object.entries(VARIANTS)) {
       const p = document.createElementNS(NS, "path");
       p.setAttribute("d", d);
       p.setAttribute("fill", "none");
-      p.setAttribute("stroke", ${JSON.stringify(c.brass)});
+      p.setAttribute("stroke", ${JSON.stringify(c.accent)});
       p.setAttribute("stroke-width", "4.2");
       p.setAttribute("stroke-linecap", "round");
       p.setAttribute("opacity", String(opacity));
@@ -90,22 +92,21 @@ for (const [name, c] of Object.entries(VARIANTS)) {
     const word = document.createElement("div");
     word.textContent = "Quadrant";
     Object.assign(word.style, {
-      fontFamily: "Fraunces, Georgia, serif",
-      fontWeight: "540",
+      fontFamily: '"Segoe UI Variable Display"',
+      fontWeight: "600",
       fontSize: "52px",
       lineHeight: "64px",
-      letterSpacing: "-0.02em",
+      letterSpacing: "-0.01em",
       color: ${JSON.stringify(c.ink)},
     });
     wrap.append(svg, word);
     document.body.append(wrap);
-    await document.fonts.load('540 52px Fraunces');
     await document.fonts.ready;
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const r = wrap.getBoundingClientRect();
-    return { x: r.x, y: r.y, width: Math.ceil(r.width), height: Math.ceil(r.height), font: document.fonts.check('540 52px Fraunces') };
+    return { x: r.x, y: r.y, width: Math.ceil(r.width), height: Math.ceil(r.height), font: document.fonts.check('600 52px "Segoe UI Variable Display"') };
   })()`);
-  if (!box.font) throw new Error("Fraunces did not load");
+  if (!box.font) throw new Error("Segoe UI Variable is missing. Use Windows 11.");
   const shot = await send("Page.captureScreenshot", {
     format: "png",
     clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale: 1 },

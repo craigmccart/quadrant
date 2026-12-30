@@ -177,7 +177,7 @@ function diagnosticPanel() {
 function mount(root) {
   const diagnostic = diagnosticPanel();
   const device = h("dl", { class: "kv" });
-  const drives = h("div", { class: "drive-list" });
+  const drives = h("div", { class: "system-drives" });
   const cpuValue = h("span", { class: "live-value num" }, "–");
   const ramValue = h("span", { class: "live-value num" }, "–");
   const cpuMeter = h("div");

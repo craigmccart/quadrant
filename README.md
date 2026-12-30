@@ -3,9 +3,9 @@
   <img src="https://raw.githubusercontent.com/craigmccart/quadrant/master/assets/quadrant-logo-light.png" alt="Quadrant" height="56">
 </picture>
 
-[![Licence](https://img.shields.io/github/license/craigmccart/quadrant?style=flat-square&label=licence&color=D2A85C)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-D2A85C?style=flat-square)](#prerequisites)
-[![Built with](https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri%202-D2A85C?style=flat-square)](#tech-stack)
+[![Licence](https://img.shields.io/github/license/craigmccart/quadrant?style=flat-square&label=licence&color=1271E6)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-1271E6?style=flat-square)](#prerequisites)
+[![Built with](https://img.shields.io/badge/built%20with-Rust%20%2B%20Tauri%202-1271E6?style=flat-square)](#tech-stack)
 
 Quadrant checks storage, privacy, performance and security on Windows. Ask about a finding, inspect the evidence and choose what to change. The tools work without an AI model.
 
@@ -156,7 +156,7 @@ quadrant/
 ├── src-tauri/       # The app shell. commands.rs lists everything the interface may call.
 ├── ui/              # The interface: plain HTML, CSS and JS modules. No bundler, no npm.
 ├── tools/           # Dev scripts: icon sprite, app icon and logo builders, and a screenshot driver.
-├── brand.md         # Design direction, fonts and palette.
+├── brand.md         # Design direction, type and palette.
 └── AGENTS.md        # AI assistant project context.
 ```
 
@@ -168,7 +168,7 @@ With Python, Playwright and Microsoft Edge available, `python tools/check-ui.py`
 
 ## Tech Stack
 
-Rust, Tauri 2, WebView2, plain HTML/CSS/JavaScript. Typefaces: Fraunces, Schibsted Grotesk and IBM Plex Mono (SIL Open Font Licence). Icons from [Lucide and Feather](ui/img/LICENSE-Lucide.txt) under ISC and MIT. See **Settings → Licences and notices** for the bundled notices.
+Rust, Tauri 2, WebView2, plain HTML/CSS/JavaScript. The interface uses the Segoe UI Variable font built into Windows 11. Icons from [Lucide and Feather](ui/img/LICENSE-Lucide.txt) under ISC and MIT. See **Settings → Licences and notices** for the bundled notices.
 
 ## Licence
 

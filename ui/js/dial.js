@@ -28,9 +28,6 @@ export function createDial(onHover) {
   const arcs = {};
   const svg = s("svg", { viewBox: `0 0 ${SIZE} ${SIZE}`, class: "dial-svg", "aria-hidden": "true" });
 
-  // A faint ring of ticks inside the arcs, like the face of an instrument.
-  svg.append(s("circle", { class: "dial-ticks", cx: C, cy: C, r: R - 19, fill: "none", "stroke-dasharray": "1.5 7.19" }));
-
   ORDER.forEach((id, i) => {
     const d = arcPath(i);
     const track = s("path", { class: "dial-track", d, fill: "none" });

@@ -482,6 +482,12 @@ def check_tools(browser, url, evidence):
     button("Show connections within this PC").click()
     assert "127.0.0.1" in active.inner_text()
     go("System")
+    # Health Check's compact drive row once leaked in here and squashed the names.
+    page.get_by_text("free of").locator("visible=true").first.wait_for()
+    squashed = page.evaluate("""() => [...document.querySelectorAll('.page:not([hidden]) .drive .drive-name')]
+      .filter(el => el.checkVisibility() && el.getBoundingClientRect().height > 2 * parseFloat(getComputedStyle(el).lineHeight))
+      .map(el => el.textContent)""")
+    assert not squashed, ("Drive names are squashed", squashed)
     active.locator(".live-value", has_text="%").first.wait_for()
     active.locator(".kv dd").first.wait_for()
     button("Check performance").click()

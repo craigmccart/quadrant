@@ -4,58 +4,14 @@
    If you change --bg, --fg or --border, change the title bar colours in
    src-tauri/src/chrome.rs to match. */
 
-@font-face {
-  font-family: "Fraunces";
-  src: url("../fonts/fraunces-latin-opsz-normal.woff2") format("woff2");
-  font-weight: 100 900;
-  font-display: block;
-}
-@font-face {
-  font-family: "Schibsted Grotesk";
-  src: url("../fonts/schibsted-grotesk-latin-wght-normal.woff2") format("woff2");
-  font-weight: 400 900;
-  font-display: block;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
-    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Schibsted Grotesk";
-  src: url("../fonts/schibsted-grotesk-latin-ext-wght-normal.woff2") format("woff2");
-  font-weight: 400 900;
-  font-display: block;
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
-    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
-    U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  src: url("../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
-  font-weight: 400;
-  font-display: block;
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  src: url("../fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
-  font-weight: 500;
-  font-display: block;
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  src: url("../fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
-  font-weight: 600 800;
-  font-display: block;
-}
-
 :root {
-  /* Type. A serif for headings and the big numbers, like the engraving on
-     an instrument; a plain grotesque for everything you read. */
-  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
-  --font-body: "Schibsted Grotesk", "Segoe UI Variable Text", "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, monospace;
-  --display-weight: 540;
-  /* A monospace font gives a space a whole character cell, so "699 KB" reads
-     as two loose words. Mono text pulls its spaces in to a normal word gap. */
-  --mono-word-spacing: -0.3em;
+  /* Type. Segoe UI Variable is the Windows 11 system face, so nothing is
+     bundled. Display is its cut for headings and big numbers. Windows 10 falls
+     back to Segoe UI. Mono is only for real paths. */
+  --font-display: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font-body: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+  --display-weight: 600;
 
   --text-xs: 0.8125rem;
   --text-sm: 0.875rem;
@@ -64,7 +20,7 @@
   --text-xl: 1.375rem;
   --text-2xl: 1.75rem;
   --text-3xl: 2.375rem;
-  --text-dial: 4.25rem;
+  --text-dial: 5.25rem;
 
   /* Space, on a 4 / 8 scale */
   --s1: 4px;
@@ -77,9 +33,9 @@
   --s8: 64px;
 
   /* Shape */
-  --r-sm: 6px;
-  --r-md: 10px;
-  --r-lg: 16px;
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 20px;
   --r-pill: 999px;
 
   /* Motion */
@@ -97,90 +53,121 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #131210;
-  --bg-sidebar: #0d0c0b;
-  --surface: #1a1917;
-  --surface-2: #22201d;
-  --surface-3: #2c2925;
-  --border: #302d28;
-  --border-strong: #4a453d;
+  --bg: #0f1424;
+  --bg-sidebar: #0b0f1c;
+  --surface: #192036;
+  --surface-2: #202844;
+  --surface-3: #2b3557;
+  --border: #28314e;
+  --border-strong: #56638d;
 
-  --fg: #ece7de;
-  --fg-muted: #b5ad9f;
-  --fg-subtle: #8f887b;
+  --fg: #eef2fb;
+  --fg-muted: #aeb8d2;
+  --fg-subtle: #8d98b6;
 
-  /* The one accent. Actions, focus and the active nav item only. */
-  --accent: #d2a85c;
-  --accent-hover: #e0ba72;
-  --accent-press: #bd9449;
-  --accent-soft: rgb(210 168 92 / 0.12);
-  --accent-ring: rgb(210 168 92 / 0.5);
-  --on-accent: #1f1603;
+  /* The one accent, for links, icons, focus and the active nav item. --fill is
+     the deeper cut behind white text: buttons, ticks and switches. */
+  --accent: #62b0ff;
+  --accent-soft: rgb(70 150 255 / 0.15);
+  --accent-ring: rgb(98 176 255 / 0.5);
+  --fill: #1271e6;
+  --fill-hover: #0f66d2;
+  --fill-press: #0c57b5;
+  --on-fill: #ffffff;
 
   /* Status. Always shown with a word or icon as well. */
-  --good: #8ccb97;
-  --good-soft: rgb(140 203 151 / 0.13);
-  --warn: #f2934a;
-  --warn-soft: rgb(242 147 74 / 0.13);
-  --bad: #f2647a;
-  --bad-soft: rgb(242 100 122 / 0.14);
-  --info: #8fb6e3;
-  --info-soft: rgb(143 182 227 / 0.13);
-  --neutral-soft: rgb(181 173 159 / 0.12);
+  --good: #4fd1a1;
+  --good-soft: rgb(79 209 161 / 0.13);
+  --warn: #ffb14a;
+  --warn-soft: rgb(255 177 74 / 0.13);
+  --bad: #ff7285;
+  --bad-soft: rgb(255 114 133 / 0.14);
+  --info: #8fc4ff;
+  --info-soft: rgb(143 196 255 / 0.13);
+  --neutral-soft: rgb(174 184 210 / 0.1);
 
-  --danger: #c9423f;
-  --danger-hover: #d8534f;
+  /* The same three for rings and bars, where there is no text to read. */
+  --good-mark: var(--good);
+  --warn-mark: var(--warn);
+  --bad-mark: var(--bad);
+
+  --danger: #cc3a4e;
+  --danger-hover: #b93044;
   --on-danger: #ffffff;
 
-  --track: #2c2925;
-  --glow: rgb(210 168 92 / 0.07);
-  --grid-dot: rgb(236 231 222 / 0.05);
-  --shadow-pop: 0 18px 48px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.04);
-  --scrim: rgb(8 7 6 / 0.66);
+  /* Depth: panels are raised by tone and light rather than outlined. */
+  --canvas: radial-gradient(1000px 520px at 22% -12%, rgb(45 95 200 / 0.18), transparent 70%), var(--bg);
+  --panel: linear-gradient(180deg, #1b2339, #171d32);
+  --panel-edge: rgb(160 180 230 / 0.07);
+  --lift: 0 10px 30px rgb(3 6 18 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.045);
+  --fill-lift: 0 6px 20px rgb(18 113 230 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.18);
+  --nav-on: linear-gradient(90deg, rgb(40 125 255 / 0.26), rgb(40 125 255 / 0.1));
+
+  --track: #2a3353;
+  --glow: rgb(50 130 255 / 0.16);
+  --disc: radial-gradient(circle at 50% 28%, #26325a, #131a30 72%);
+  --disc-lift: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 10px 28px rgb(3 6 18 / 0.5);
+  --dial-glow: rgb(80 160 255 / 0.3);
+  --shadow-pop: 0 18px 48px rgb(3 6 18 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --scrim: rgb(5 8 18 / 0.68);
 }
 
 /* ── Light ──────────────────────────────────────────────────────────────── */
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --bg: #f6f3ee;
-  --bg-sidebar: #ece7df;
-  --surface: #fffdf9;
-  --surface-2: #f3efe8;
-  --surface-3: #e7e1d7;
-  --border: #d6cfc3;
-  --border-strong: #b3aa9b;
+  --bg: #eef2f9;
+  --bg-sidebar: #e3e9f4;
+  --surface: #ffffff;
+  --surface-2: #f2f5fb;
+  --surface-3: #dde5f2;
+  --border: #d3dceb;
+  --border-strong: #7f8dab;
 
-  --fg: #1c1915;
-  --fg-muted: #554e44;
-  --fg-subtle: #6e665a;
+  --fg: #111a30;
+  --fg-muted: #47536f;
+  --fg-subtle: #54607d;
 
-  --accent: #86600f;
-  --accent-hover: #76540d;
-  --accent-press: #66480b;
-  --accent-soft: rgb(134 96 15 / 0.1);
-  --accent-ring: rgb(134 96 15 / 0.45);
-  --on-accent: #ffffff;
+  --accent: #0b62cf;
+  --accent-soft: rgb(11 98 207 / 0.1);
+  --accent-ring: rgb(11 98 207 / 0.4);
+  --fill: #0b66d8;
+  --fill-hover: #0958bd;
+  --fill-press: #074a9f;
+  --on-fill: #ffffff;
 
-  --good: #1f7a43;
-  --good-soft: rgb(31 122 67 / 0.1);
-  --warn: #9c4607;
-  --warn-soft: rgb(156 70 7 / 0.13);
-  --bad: #bb2d44;
-  --bad-soft: rgb(187 45 68 / 0.1);
-  --info: #2563a8;
-  --info-soft: rgb(37 99 168 / 0.1);
-  --neutral-soft: rgb(85 78 68 / 0.09);
+  --good: #0b7550;
+  --good-soft: rgb(11 117 80 / 0.1);
+  --warn: #8a4b00;
+  --warn-soft: rgb(210 125 0 / 0.14);
+  --bad: #bd2440;
+  --bad-soft: rgb(189 36 64 / 0.1);
+  --info: #0b62cf;
+  --info-soft: rgb(11 98 207 / 0.1);
+  --neutral-soft: rgb(71 83 111 / 0.09);
 
-  --danger: #bb2d44;
-  --danger-hover: #a3263a;
+  --good-mark: #12996a;
+  --warn-mark: #d97a00;
+  --bad-mark: #d9304f;
+
+  --danger: #bd2440;
+  --danger-hover: #a31e37;
   --on-danger: #ffffff;
 
-  --track: #e4ddd2;
-  --glow: rgb(134 96 15 / 0.06);
-  --grid-dot: rgb(28 25 21 / 0.07);
-  --shadow-pop: 0 18px 48px rgb(28 25 21 / 0.18), 0 0 0 1px rgb(28 25 21 / 0.06);
-  --scrim: rgb(28 25 21 / 0.42);
+  --canvas: radial-gradient(1000px 520px at 22% -12%, rgb(90 160 255 / 0.2), transparent 70%), var(--bg);
+  --panel: #ffffff;
+  --panel-edge: rgb(30 55 110 / 0.07);
+  --lift: 0 1px 2px rgb(20 40 90 / 0.06), 0 10px 28px rgb(20 40 90 / 0.07);
+  --fill-lift: 0 6px 16px rgb(11 102 216 / 0.25);
+  --nav-on: rgb(11 98 207 / 0.13);
+
+  --track: #dbe3f1;
+  --glow: rgb(60 140 255 / 0.12);
+  --disc: radial-gradient(circle at 50% 25%, #ffffff, #e9effa);
+  --disc-lift: 0 8px 22px rgb(20 40 90 / 0.14);
+  --dial-glow: transparent;
+  --shadow-pop: 0 18px 48px rgb(20 40 90 / 0.2), 0 0 0 1px rgb(20 40 90 / 0.06);
+  --scrim: rgb(17 26 48 / 0.42);
 }
 
 /* Chart colours for the Disk Map "by type" bar. A fixed colour per file kind,

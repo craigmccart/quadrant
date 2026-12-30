@@ -19,13 +19,13 @@ import { deflateSync } from "node:zlib";
 
 const SIZES = [16, 24, 32, 48, 64, 256];
 
-const BG = hex("#131210"); // --bg
-const EDGE = hex("#4a453d"); // --border-strong, a hairline so the tile edge shows on dark taskbars
-const BRASS = hex("#d2a85c"); // --accent
-const BONE = hex("#ece7de"); // --fg
+const BG = hex("#0f1424"); // --bg
+const EDGE = hex("#56638d"); // --border-strong, a hairline so the tile edge shows on dark taskbars
+const AZURE = hex("#62b0ff"); // --accent
+const WHITE = hex("#eef2fb"); // --fg
 
 // Arc opacities from ui/css/pages.css (1, 0.72, 0.48, 0.28). At small sizes the
-// faint arcs disappear into the charcoal, so they are raised and the stroke is
+// faint arcs disappear into the navy, so they are raised and the stroke is
 // thickened a little. The order of brightness, and so the mark, stays the same.
 // gap: the smallest clear gap between arcs, in pixels. Thick round caps would
 // otherwise close the gaps and turn the mark into a plain ring.
@@ -110,9 +110,9 @@ function render(size) {
           const mx = (x - off) * unit;
           const my = (y - off) * unit;
           ARCS.forEach((arc, i) => {
-            if (arcDistance(mx, my, arc, trim) <= st.stroke / 2) c = over(c, BRASS, st.opacity[i]);
+            if (arcDistance(mx, my, arc, trim) <= st.stroke / 2) c = over(c, AZURE, st.opacity[i]);
           });
-          if (Math.hypot(mx - 17, my - 17) <= st.dot) c = over(c, BONE, 1);
+          if (Math.hypot(mx - 17, my - 17) <= st.dot) c = over(c, WHITE, 1);
           acc = acc.map((v, k) => v + c[k]);
         }
       }
