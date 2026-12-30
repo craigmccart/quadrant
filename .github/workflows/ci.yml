@@ -95,5 +95,8 @@ jobs:
       - name: cargo test
         run: cargo test -p quadrant-core --target x86_64-pc-windows-msvc --release --locked
 
+      - name: Test desktop shell
+        run: cargo test -p quadrant --lib --target x86_64-pc-windows-msvc --release --locked
+
       - name: cargo build --release
         run: cargo build --target x86_64-pc-windows-msvc --release -p quadrant --locked
