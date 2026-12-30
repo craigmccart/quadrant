@@ -15,7 +15,14 @@ mod state;
 
 use std::sync::Arc;
 
-use tauri::Manager;
+use tauri::{Manager, PhysicalSize};
+
+// Compare physical pixels, including the native frame. At high display scaling
+// even the minimum window height can put the sidebar and dialog buttons behind
+// the taskbar. Maximising uses the work area and keeps the normal resize limits.
+fn needs_maximising(outer: PhysicalSize<u32>, work: PhysicalSize<u32>) -> bool {
+    work.width > 0 && work.height > 0 && (outer.width > work.width || outer.height > work.height)
+}
 
 /// Environment variables that let whoever sets them steer WebView2: open a
 /// remote debugging port, swap the browser binary, or move its data folder.
@@ -85,6 +92,14 @@ pub fn run() {
             // in, show the window anyway so the user is not left with nothing.
             if let Some(window) = app.get_webview_window("main") {
                 chrome::apply(&window, "dark");
+                // Set the initial state while hidden, before either show path.
+                if let (Ok(outer), Ok(Some(monitor))) =
+                    (window.outer_size(), window.current_monitor())
+                {
+                    if needs_maximising(outer, monitor.work_area().size) {
+                        let _ = window.maximize();
+                    }
+                }
                 let fallback = window.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_millis(2500));
@@ -95,4 +110,28 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("Quadrant could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maximises_when_either_edge_would_exceed_the_work_area() {
+        let work = PhysicalSize::new(2024, 999);
+        // Native window and work area observed at 175% scaling.
+        assert!(needs_maximising(PhysicalSize::new(2052, 1111), work));
+        assert!(needs_maximising(PhysicalSize::new(1600, 1000), work));
+        assert!(needs_maximising(PhysicalSize::new(2025, 900), work));
+    }
+
+    #[test]
+    fn keeps_normal_size_when_it_fits_or_the_work_area_is_unknown() {
+        let window = PhysicalSize::new(1296, 799);
+        assert!(!needs_maximising(window, PhysicalSize::new(1920, 1040)));
+        assert!(!needs_maximising(window, window));
+        assert!(!needs_maximising(window, PhysicalSize::new(0, 600)));
+        assert!(!needs_maximising(window, PhysicalSize::new(940, 0)));
+        assert!(!needs_maximising(window, PhysicalSize::new(0, 0)));
+    }
 }
