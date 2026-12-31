@@ -153,9 +153,10 @@ pub fn app_ready(window: WebviewWindow) {
 }
 
 /// Tint the native title bar to match the UI theme ("dark" or "light").
+/// `follow` is true for Auto, which keeps the window on the Windows setting.
 #[tauri::command]
-pub fn set_theme(window: WebviewWindow, theme: String) {
-    crate::chrome::apply(&window, &theme);
+pub fn set_theme(window: WebviewWindow, theme: String, follow: bool) {
+    crate::chrome::apply(&window, &theme, follow);
 }
 
 #[tauri::command]

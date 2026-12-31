@@ -18,7 +18,6 @@
         "minHeight": 600,
         "center": true,
         "visible": false,
-        "theme": "Dark",
         "backgroundColor": "#0f1424",
         "zoomHotkeysEnabled": true,
         "dragDropEnabled": false

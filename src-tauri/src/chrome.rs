@@ -45,13 +45,17 @@ fn set(hwnd: HWND, attribute: DWMWINDOWATTRIBUTE, colour: COLORREF) {
 }
 
 /// Tint the title bar for "dark" or "light". Anything else is treated as dark.
-pub fn apply(window: &WebviewWindow, theme: &str) {
+///
+/// `follow` leaves the window on the Windows setting. A fixed theme also changes
+/// what `prefers-color-scheme` reports to the page, so Auto would read back our
+/// own choice and never see Windows change.
+pub fn apply(window: &WebviewWindow, theme: &str, follow: bool) {
     let light = theme == "light";
-    let _ = window.set_theme(Some(if light {
-        tauri::Theme::Light
-    } else {
-        tauri::Theme::Dark
-    }));
+    let _ = window.set_theme(match (follow, light) {
+        (true, _) => None,
+        (false, true) => Some(tauri::Theme::Light),
+        (false, false) => Some(tauri::Theme::Dark),
+    });
 
     let Ok(handle) = window.hwnd() else { return };
     // Tauri may link a different version of the `windows` crate, so rebuild

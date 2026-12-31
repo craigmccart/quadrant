@@ -348,15 +348,20 @@ export function ledger(rows) {
 
 // ── Tables ──────────────────────────────────────────────────────────────────
 
+export const LIST_LOADING = "Reading the list from Windows.";
+export const LIST_FAILED = "This list could not be read. Choose Refresh to try again.";
+
 /**
  * A sortable table.
  *   columns: [{ label, render(row) -> Node|string, sort(row) -> string|number,
  *               align: "right", tight: true, wrap: true }]
  *   opts: { sortBy: columnIndex, descending, pageSize, rowClass(row), empty }
- * Returns { el, setRows(rows) }.
+ * Returns { el, setRows(rows), setMessage(text) }. setMessage stands in for the
+ * rows while they load or after a failure, when "none found" would be untrue.
  */
 export function table(columns, opts = {}) {
   let rows = [];
+  let message = "";
   let sortIndex = opts.sortBy ?? -1;
   let descending = opts.descending ?? false;
   let shown = opts.pageSize ?? 300;
@@ -443,7 +448,7 @@ export function table(columns, opts = {}) {
     const all = sorted();
     const visible = all.slice(0, shown);
     if (all.length === 0) {
-      fill(tbody, h("tr", null, h("td", { colSpan: columns.length, class: "muted" }, opts.empty || "Nothing to show.")));
+      fill(tbody, h("tr", null, h("td", { colSpan: columns.length, class: "muted" }, message || opts.empty || "Nothing to show.")));
     } else {
       fill(
         tbody,
@@ -484,6 +489,12 @@ export function table(columns, opts = {}) {
     el,
     setRows(next) {
       rows = next;
+      message = "";
+      renderBody();
+    },
+    setMessage(text) {
+      rows = [];
+      message = text;
       renderBody();
     },
     refresh: renderBody,

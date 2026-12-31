@@ -56,7 +56,7 @@ export function onProgress(task, handler) {
 export const api = {
   appInfo: () => call("app_info"),
   appReady: () => call("app_ready"),
-  setTheme: (theme) => call("set_theme", { theme }),
+  setTheme: (theme, follow) => call("set_theme", { theme, follow }),
   relaunchAsAdmin: () => call("relaunch_as_admin"),
   cancel: (task) => call("cancel", { task }),
 

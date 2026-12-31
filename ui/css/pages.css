@@ -327,7 +327,7 @@
   .pillar-link span { display: none; }
 }
 @media (max-width: 1050px), (max-height: 660px) {
-  .dial { width: 11rem; }
+  .dial { width: 10rem; margin-block: 0; }
   .dial-number { font-size: var(--text-3xl); }
   .dial-label { max-width: 6rem; font-size: var(--text-xs); }
   .hero-sub { font-size: var(--text-sm); }

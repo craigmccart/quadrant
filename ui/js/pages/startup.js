@@ -6,11 +6,12 @@ import { api } from "../api.js";
 import { h, fill } from "../dom.js";
 import * as fmt from "../format.js";
 import { app, emit, on } from "../store.js";
-import { button, pageHead, stats, table, twoLine, toggle, showError, note, confirm, toast, restartAsAdmin, chip } from "../ui.js";
+import { button, pageHead, stats, table, twoLine, toggle, showError, note, confirm, toast, restartAsAdmin, chip, LIST_LOADING, LIST_FAILED } from "../ui.js";
 
 function mount(root) {
   let items = [];
   let revision = 0;
+  let ready = false; // False until this list has been read.
   const guide = guidance(render);
   const statsHost = h("div");
   const noteHost = h("div");
@@ -35,6 +36,7 @@ function mount(root) {
   );
 
   function render() {
+    if (!ready) return;
     const enabled = items.filter((i) => i.enabled).length;
     fill(
       statsHost,
@@ -62,6 +64,7 @@ function mount(root) {
     ++revision;
     try {
       items = await api.startupSet(item.id, enabled);
+      ready = true;
       guide.clear();
       toast("Startup updated. Use the same switch to undo the change.", "info");
       emit("startupChanged");
@@ -76,16 +79,19 @@ function mount(root) {
 
   async function load(params) {
     const request = ++revision;
+    ready = false;
     guide.clear();
-    list.setRows([]);
+    list.setMessage(LIST_LOADING);
     try {
       const result = await api.startupList();
       if (request !== revision) return;
       items = result;
+      ready = true;
       guide.review(items, params);
       render();
       guide.focus();
     } catch (err) {
+      if (request === revision) list.setMessage(LIST_FAILED);
       showError(err);
     }
   }
@@ -104,6 +110,7 @@ function mount(root) {
     ++revision;
     guide.clear();
     items = report.startup;
+    ready = true;
     render();
   });
   return { onShow: load };
