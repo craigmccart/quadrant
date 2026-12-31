@@ -46,7 +46,7 @@ The first two were fixed in [PR #20](https://github.com/craigmccart/quadrant/pul
 
 AI tools helped write and run the tests too, so their results needed checking as well.
 
-In the latest round, separate AI reviewers were told to disprove the test record using the raw files. They found a step marked as passed that hadn't passed. A script was looking for the words "Windows Update" and found them on the wrong Settings page. The step was reopened and the total came down from 81 to 80.
+In an earlier round, separate AI reviewers were told to disprove the test record using the raw files. They found a step marked as passed that hadn't passed. A script was looking for the words "Windows Update" and found them on the wrong Settings page. The step was reopened and the total came down from 81 to 80.
 
 The same round showed that the privacy wording was too broad. Some of the docs said the model download was the only outside connection. That's true of Quadrant's own code, but WebView2, the Microsoft component that draws the window, makes connections of its own. [PR #23](https://github.com/craigmccart/quadrant/pull/23) corrects the docs.
 
@@ -56,14 +56,14 @@ Every pull request runs formatting, linting, tests and a release build. It also 
 
 ## Where it stands
 
-On the build tested on 30 December 2026, 80 of the 93 Sandbox steps are supported by evidence and 13 are open. The open ones need a person at the keyboard or a full Windows PC.
+The latest test build, made from commit `ed747c3` and tested on 31 December 2026, has 80 of the 93 Sandbox steps supported by evidence and 13 open. The open ones need a person at the keyboard or a full Windows PC.
 
 Some things aren't done:
 
 - After files are restored, Windows leaves small Recycle Bin records behind, so the strictest recovery check still fails. The files themselves came back intact. Windows did the same without Quadrant on an earlier build.
 - There have been no first-use sessions with real people yet.
 - The app isn't code-signed, and Windows 10 is untested.
-- The docs fix means the final beta needs a fresh build and another check.
+- Publishing the beta will create a new file, so that exact build still needs its own check.
 
 ## Have a look
 
