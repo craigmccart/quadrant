@@ -56,7 +56,7 @@ First public beta candidate for Windows 11 x64. Quadrant is a portable Windows P
 - The web view has a strict Content Security Policy and no Tauri plugins. Release builds ignore the WebView2 override environment variables.
 - Every pull request and every push to master runs formatting, lint, tests and a release build, plus gitleaks, cargo-deny (RustSec advisories, licences and sources), CodeQL and dependency review. Actions are pinned to commit SHAs with least-privilege permissions. The lockfile now includes glib 0.22.11 and removes the need for the Linux-only RUSTSEC-2024-0429 exception. Dependency review runs on pull requests.
 - Added a security policy with private reporting, a contributing guide, a code of conduct and a threat model.
-- Release builds are not code-signed. Each one comes with a SHA-256 checksum file and a GitHub build provenance attestation. See [Download and check](https://github.com/craigmccart/quadrant#download-and-check).
+- Release builds are not code-signed. Each one comes with a SHA-256 checksum file and a GitHub build provenance attestation. The file released is the one that was tested, not a new build. See [Download and check](https://github.com/craigmccart/quadrant#download-and-check).
 
 ### Known gaps
 

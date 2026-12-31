@@ -54,6 +54,8 @@ Use Python 3.10 or newer for the maintenance scripts. After a dependency or asse
 
 For interface changes, install Python Playwright in a virtual environment with `python -m pip install playwright`. With Microsoft Edge installed, run `python tools/check-ui.py`. It uses a disposable browser profile and the mock backend. Add `--screenshots` only to update both README images.
 
+After changing `tools/check-release.py`, run `python tools/test_check_release.py`. It uses throwaway Git repositories.
+
 GitHub also checks for secrets, scans Rust, JavaScript and workflows with CodeQL and reviews dependency changes. See the [beta release checklist](tools/sandbox/RELEASE.md) for isolated testing.
 
 ## Adding a junk or privacy category

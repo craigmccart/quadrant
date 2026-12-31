@@ -1,18 +1,24 @@
-# Release build. Pushing a tag such as v3.0.0 builds Quadrant.exe, writes a
-# SHA-256 checksum file, records a signed build provenance attestation and
-# opens a DRAFT GitHub Release with both files attached. Craig reviews the
-# draft and publishes it by hand.
+# Release build. The file that was tested is the file that gets released.
 #
-# Running it from the Actions tab is a dry run: build, checksum and
-# attestation only, with the files kept as a workflow artifact. No release.
+# 1. Running this from the Actions tab builds Quadrant.exe, writes a SHA-256
+#    checksum file and records a signed build provenance attestation. The files
+#    are kept for 90 days as a workflow artifact. Nothing is released.
+# 2. That exact file is tested. If testing takes longer than 90 days, run this
+#    again with the run ID in "keep_run". It checks the same file and keeps it
+#    for another 90 days. It does not build a new one.
+# 3. Once it passes, .github/approved-build.json records which build it was.
+# 4. Pushing a tag such as v3.0.0 finds the approved build, checks it and opens
+#    a DRAFT GitHub Release with it. A tag never builds anything. Craig reviews
+#    the draft and publishes it by hand.
 #
 # The exe is unsigned on purpose. The checksum and the attestation are how
 # people check a download really came from this repo.
 #
-# Three jobs, each with only the access it needs:
+# Four jobs, each with only the access it needs:
 #   build   - compiles, which runs third-party crate build scripts, so it
 #             can only read the repo.
 #   attest  - can mint attestations but builds nothing.
+#   tested  - finds an earlier build and checks it. Read only.
 #   release - can write releases but neither builds nor attests.
 #
 # No caching anywhere. A cache saved by another branch must never feed a
@@ -24,8 +30,14 @@ name: Release
 on:
   push:
     tags: ["v*.*.*"]
-  # Dry run from the Actions tab. Never creates a release.
+  # From the Actions tab. Never creates a release.
   workflow_dispatch:
+    inputs:
+      keep_run:
+        description: "Run ID of an earlier build to keep for 90 more days. Leave empty to make a new build."
+        type: string
+        required: false
+        default: ""
 
 # Nothing by default. Each job asks for what it needs.
 permissions: {}
@@ -45,16 +57,14 @@ env:
 jobs:
   build:
     name: Build Quadrant.exe
+    if: github.event_name == 'workflow_dispatch' && inputs.keep_run == ''
     runs-on: windows-latest
     timeout-minutes: 60
     permissions:
       contents: read
     steps:
-      # Full history, so the "is this tag on master" check below can see
-      # how the tagged commit relates to master.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Install Rust
@@ -63,14 +73,9 @@ jobs:
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
           rustup default "$RUST_TOOLCHAIN"
 
-      # Cargo.toml and tauri.conf.json must agree on the version. On a tag
-      # push the tag must also be "v" plus that version.
+      # Cargo.toml and tauri.conf.json must agree on the version.
       - name: Check version numbers
         shell: pwsh
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_TYPE: ${{ github.ref_type }}
-          REF_NAME: ${{ github.ref_name }}
         run: |
           $json = cargo metadata --no-deps --format-version 1
           if ($LASTEXITCODE -ne 0) {
@@ -92,38 +97,6 @@ jobs:
             Write-Output "::error::Version mismatch: Cargo.toml says $cargoVersion but src-tauri/tauri.conf.json says $tauriVersion. Set both to the same version."
             exit 1
           }
-
-          if ($env:EVENT_NAME -eq 'push' -and $env:REF_TYPE -eq 'tag') {
-            $expected = "v$cargoVersion"
-            if ($env:REF_NAME -cne $expected) {
-              Write-Output "::error::Tag $($env:REF_NAME) does not match version $cargoVersion. Either delete the tag and push $expected, or set the version in Cargo.toml and src-tauri/tauri.conf.json to match the tag."
-              exit 1
-            }
-            Write-Output "Tag $($env:REF_NAME) matches version $cargoVersion."
-          } else {
-            Write-Output "Dry run, no tag to compare. Version is $cargoVersion."
-          }
-
-      # Only release code that has landed on master. The repo is public, so
-      # this fetch needs no stored credentials.
-      - name: Check the tag is on master
-        if: github.event_name == 'push' && github.ref_type == 'tag'
-        shell: bash
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          git fetch --no-tags origin master
-          if git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
-            echo "Tag $TAG ($GITHUB_SHA) is on master."
-          else
-            rc=$?
-            if [ "$rc" -eq 1 ]; then
-              echo "::error::Tag $TAG points at $GITHUB_SHA, which is not on master. Merge the change into master first, then tag a commit on master."
-            else
-              echo "::error::Could not compare tag $TAG with master (git exit code $rc)."
-            fi
-            exit 1
-          fi
 
       - name: Locate LLVM for the local CPU runtime
         shell: pwsh
@@ -161,7 +134,8 @@ jobs:
           cat Quadrant.exe.sha256
           sha256sum --check --strict Quadrant.exe.sha256
 
-      # Hands both files to the next jobs. Kept for 7 days only.
+      # Hands both files to the attest job and keeps them for testing. 90 days
+      # is the longest GitHub allows for a public repo.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: quadrant-release
@@ -169,7 +143,7 @@ jobs:
             dist/Quadrant.exe
             dist/Quadrant.exe.sha256
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
 
   attest:
     name: Attest build provenance
@@ -194,16 +168,147 @@ jobs:
         run: sha256sum --check --strict Quadrant.exe.sha256
 
       # Signed record that this exe was built by this workflow from this
-      # commit. Users check it with "gh attestation verify". A dry run also
-      # makes a real attestation, tied to the branch commit. That is harmless.
+      # commit. Users check it with "gh attestation verify". The tested job
+      # only accepts builds made from master.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/Quadrant.exe
 
+  tested:
+    name: Check the tested build
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag') ||
+      (github.event_name == 'workflow_dispatch' && inputs.keep_run != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # actions: download files from an earlier run.
+    # attestations: read the signed build record.
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    outputs:
+      commit: ${{ steps.approved.outputs.commit }}
+    steps:
+      # Full history, so the checks below can see how the tagged commit
+      # relates to master and to the tested build.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Only release code that has landed on master. The repo is public, so
+      # this fetch needs no stored credentials.
+      - name: Check the tag is on master
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch --no-tags origin master
+          if git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "Tag $TAG ($GITHUB_SHA) is on master."
+          else
+            rc=$?
+            if [ "$rc" -eq 1 ]; then
+              echo "::error::Tag $TAG points at $GITHUB_SHA, which is not on master. Merge the change into master first, then tag a commit on master."
+            else
+              echo "::error::Could not compare tag $TAG with master (git exit code $rc)."
+            fi
+            exit 1
+          fi
+
+      # Reads .github/approved-build.json. Stops if the record is missing, the
+      # tag does not match, or the app has changed since that build.
+      - name: Find the approved build
+        id: approved
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 tools/check-release.py --tag "$TAG"
+
+      - name: Choose which run to use
+        id: source
+        shell: bash
+        env:
+          APPROVED_RUN: ${{ steps.approved.outputs.run }}
+          KEEP_RUN: ${{ inputs.keep_run }}
+        run: |
+          run="${APPROVED_RUN:-$KEEP_RUN}"
+          if [[ ! "$run" =~ ^[1-9][0-9]{0,19}$ ]]; then
+            echo "::error::The run ID must be the number at the end of the run's web address."
+            exit 1
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      # Fails if the files have expired or the run never made them.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: quadrant-release
+          path: dist
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+
+      # The run ID only says where to look. This is what proves the file:
+      # its checksum, the approved hash on a tag, and a signed record that this
+      # workflow built it on GitHub's own machines from master.
+      - name: Check the file
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          APPROVED_SHA256: ${{ steps.approved.outputs.sha256 }}
+          APPROVED_COMMIT: ${{ steps.approved.outputs.commit }}
+        run: |
+          cd dist
+          sha256sum --check --strict Quadrant.exe.sha256
+          hash="$(sha256sum Quadrant.exe | cut -d ' ' -f 1)"
+          flags=()
+          if [ "$EVENT_NAME" = "push" ]; then
+            if [ -z "$APPROVED_SHA256" ] || [ "$hash" != "$APPROVED_SHA256" ]; then
+              echo "::error::This is not the approved file. Its SHA-256 is $hash."
+              exit 1
+            fi
+            if [ -z "$APPROVED_COMMIT" ]; then
+              echo "::error::The approved commit is missing."
+              exit 1
+            fi
+            flags+=(--source-digest "$APPROVED_COMMIT")
+          fi
+          commit="$(gh attestation verify Quadrant.exe \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref refs/heads/master \
+            --deny-self-hosted-runners \
+            "${flags[@]}" \
+            --format json \
+            --jq '.[0].verificationResult.signature.certificate.sourceRepositoryDigest')"
+          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Could not read the commit from the signed build record."
+            exit 1
+          fi
+          {
+            echo "Checked build, kept in this run for 90 days:"
+            echo
+            echo "- Run: \`$GITHUB_RUN_ID\`"
+            echo "- Commit: \`$commit\`"
+            echo "- SHA-256: \`$hash\`"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quadrant-release
+          path: |
+            dist/Quadrant.exe
+            dist/Quadrant.exe.sha256
+          if-no-files-found: error
+          retention-days: 90
+
   release:
     name: Create draft release
-    needs: attest
-    # Tag pushes only. A dry run from the Actions tab stops after attest.
+    needs: tested
+    # Tag pushes only. A run from the Actions tab never gets here.
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -232,6 +337,7 @@ jobs:
       - name: Write release notes
         env:
           TAG: ${{ github.ref_name }}
+          COMMIT: ${{ needs.tested.outputs.commit }}
         run: |
           VERSION="${TAG#v}"
           export VERSION
@@ -260,6 +366,7 @@ jobs:
             echo "::error::The '## [$VERSION]' section of CHANGELOG.md is empty. Write the release notes there."
             exit 1
           fi
+          printf '\nBuilt and tested from commit %s. The app has not changed since.\n' "$COMMIT" >> "$notes"
           printf '\nHow to check this download: %s/%s#download-and-check\n' \
             "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" >> "$notes"
           cat "$notes"
