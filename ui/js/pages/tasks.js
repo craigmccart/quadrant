@@ -5,7 +5,7 @@ import { emit } from "../store.js";
 import { api } from "../api.js";
 import { h, fill } from "../dom.js";
 import * as fmt from "../format.js";
-import { confirm, button, pageHead, stats, table, twoLine, toggle, showError, searchBox, chip } from "../ui.js";
+import { confirm, button, pageHead, stats, table, twoLine, toggle, showError, searchBox, chip, LIST_LOADING, LIST_FAILED } from "../ui.js";
 
 // schtasks reports results as numbers. These are the ones worth naming.
 const RESULTS = { "0": "Succeeded", "1": "Failed", "267009": "Running now", "267011": "Has not run yet", "267014": "Stopped by user" };
@@ -15,6 +15,7 @@ function mount(root) {
   let tasks = [];
   let filter = "";
   let revision = 0;
+  let ready = false; // False until this list has been read.
   const guide = guidance(render);
   const statsHost = h("div");
 
@@ -36,6 +37,7 @@ function mount(root) {
   );
 
   function render() {
+    if (!ready) return;
     const enabled = tasks.filter((t) => t.enabled).length;
     fill(statsHost, stats([{ value: fmt.count(tasks.length), label: "tasks from other software" }, { value: fmt.count(enabled), label: "enabled" }, { value: fmt.count(tasks.length - enabled), label: "switched off" }]));
     list.setRows(guide.rows(tasks).filter((t) => !filter || t.name.toLowerCase().includes(filter) || t.author.toLowerCase().includes(filter) || t.action.toLowerCase().includes(filter)));
@@ -56,6 +58,7 @@ function mount(root) {
     ++revision;
     try {
       tasks = await api.taskSet(task.id, enabled);
+      ready = true;
       guide.clear();
       emit("systemChanged");
     } catch (err) {
@@ -69,20 +72,23 @@ function mount(root) {
 
   async function load(params) {
     const request = ++revision;
+    ready = false;
     guide.clear();
     if (params?.question) {
       root.querySelector("input[type=search]").value = "";
       filter = "";
     }
-    list.setRows([]);
+    list.setMessage(LIST_LOADING);
     try {
       const result = await api.tasksList();
       if (request !== revision) return;
       tasks = result;
+      ready = true;
       guide.review(tasks, params);
       render();
       guide.focus();
     } catch (err) {
+      if (request === revision) list.setMessage(LIST_FAILED);
       showError(err);
     }
   }

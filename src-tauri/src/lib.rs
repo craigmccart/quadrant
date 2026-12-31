@@ -91,7 +91,7 @@ pub fn run() {
             // painted, which avoids a white flash. If the UI never reports
             // in, show the window anyway so the user is not left with nothing.
             if let Some(window) = app.get_webview_window("main") {
-                chrome::apply(&window, "dark");
+                chrome::apply(&window, "dark", true);
                 // Set the initial state while hidden, before either show path.
                 if let (Ok(outer), Ok(Some(monitor))) =
                     (window.outer_size(), window.current_monitor())

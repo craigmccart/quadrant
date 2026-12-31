@@ -5,12 +5,13 @@ import { emit } from "../store.js";
 import { api } from "../api.js";
 import { h } from "../dom.js";
 import * as fmt from "../format.js";
-import { button, pageHead, table, twoLine, searchBox, showError, confirm, toast } from "../ui.js";
+import { button, pageHead, table, twoLine, searchBox, showError, confirm, toast, LIST_LOADING, LIST_FAILED } from "../ui.js";
 
 function mount(root) {
   let programs = [];
   let filter = "";
   let revision = 0;
+  let ready = false; // False until this list has been read.
   const guide = guidance(render);
   const count = h("span", { class: "toolbar-count" });
 
@@ -32,6 +33,7 @@ function mount(root) {
   );
 
   function render() {
+    if (!ready) return;
     const rows = guide.rows(visible());
     list.setRows(rows);
     const size = programs.reduce((n, p) => n + (p.sizeBytes || 0), 0);
@@ -57,20 +59,23 @@ function mount(root) {
 
   async function load(params) {
     const request = ++revision;
+    ready = false;
     guide.clear();
     if (params?.question) {
       root.querySelector("input[type=search]").value = "";
       filter = "";
     }
-    list.setRows([]);
+    list.setMessage(LIST_LOADING);
     try {
       const result = await api.programsList();
       if (request !== revision) return;
       programs = result;
+      ready = true;
       guide.review(programs, params);
       render();
       guide.focus();
     } catch (err) {
+      if (request === revision) list.setMessage(LIST_FAILED);
       showError(err);
     }
   }

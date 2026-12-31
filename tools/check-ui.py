@@ -43,6 +43,11 @@ def run(browser, url, capture, evidence=None):
     page.evaluate("document.fonts.ready")
     assert page.evaluate("typeof window.__TAURI__ === 'undefined'")
     check_layout(page, "first use")
+    # A 1080p laptop at 175% leaves about this much room. All four areas should fit.
+    page.set_viewport_size({"width": 1157, "height": 548})
+    lowest = page.evaluate("Math.max(...[...document.querySelectorAll('.pillar')].map(el => el.getBoundingClientRect().bottom))")
+    assert lowest <= 548, ("Areas run off a short window", lowest)
+    page.set_viewport_size({"width": 1280, "height": 760})
     # Reduced motion must not put a transition on inherited text colours.
     assert page.locator("body").evaluate("e => getComputedStyle(e).transitionProperty === 'none'")
     assert page.locator(".hero h1").evaluate("e => getComputedStyle(e).color === getComputedStyle(document.querySelector('.ask-launch')).color")
@@ -462,6 +467,33 @@ def check_tools(browser, url, evidence):
         assert task.is_checked() == enabled
         assert page.evaluate("calls.taskSet.at(-1)[1]") == enabled
     active.get_by_role("searchbox").fill("")
+    # While a list loads, or after it fails, the page must not claim nothing was found.
+    page.evaluate("""async () => {
+      const {api} = await import('./js/api.js');
+      window.held = {};
+      for (const name of ['tasksList', 'startupList', 'programsList', 'networkList']) {
+        const original = api[name];
+        api[name] = () => new Promise((resolve, reject) => { window.held = {resolve: () => resolve(original()), reject}; });
+        window.restore = [...(window.restore || []), () => { api[name] = original; }];
+      }
+    }""")
+    for name, search in [("Scheduled Tasks", True), ("Startup", False), ("Programs", True), ("Network", True)]:
+        go(name)
+        body = active.locator("tbody")
+        body.get_by_text("Reading the list from Windows.", exact=True).wait_for()
+        if search:
+            active.get_by_role("searchbox").fill("zzz")
+            page.wait_for_timeout(300)
+            assert body.inner_text() == "Reading the list from Windows.", (name, body.inner_text())
+            active.get_by_role("searchbox").fill("")
+            page.wait_for_timeout(300)
+        page.evaluate("held.reject(new Error('Test failure'))")
+        body.get_by_text("This list could not be read. Choose Refresh to try again.", exact=True).wait_for()
+        button("Refresh").click()
+        body.get_by_text("Reading the list from Windows.", exact=True).wait_for()
+        page.evaluate("held.resolve()")
+        page.wait_for_function("document.querySelectorAll('.page:not([hidden]) tbody tr').length > 1")
+    page.evaluate("restore.forEach(run => run())")
     go("Security")
     active.locator(".check-row").first.wait_for()
     assert active.locator(".check-row").count() == 8

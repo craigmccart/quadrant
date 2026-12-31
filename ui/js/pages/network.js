@@ -4,7 +4,7 @@ import { guidance } from "../guided.js";
 import { api } from "../api.js";
 import { h, fill } from "../dom.js";
 import * as fmt from "../format.js";
-import { button, pageHead, stats, table, twoLine, searchBox, segmented, showError, chip } from "../ui.js";
+import { button, pageHead, stats, table, twoLine, searchBox, segmented, showError, chip, LIST_LOADING, LIST_FAILED } from "../ui.js";
 
 const endpoint = (address, port) => (address ? `${address.includes(":") ? `[${address}]` : address}:${port}` : "");
 
@@ -16,6 +16,7 @@ function mount(root) {
   let rows = [];
   let filter = "";
   let revision = 0;
+  let ready = false; // False until this list has been read.
   const guide = guidance(render, row => row.process);
   let view = "all";
   let hideLocal = true;
@@ -46,6 +47,7 @@ function mount(root) {
   }
 
   function render() {
+    if (!ready) return;
     const connected = rows.filter((c) => c.state === "Established");
     const outside = new Set(connected.filter((c) => !c.loopback).map((c) => c.remoteAddress));
     fill(
@@ -64,6 +66,7 @@ function mount(root) {
 
   async function load(params) {
     const request = ++revision;
+    ready = false;
     guide.clear();
     if (params?.question) {
       root.querySelector("input[type=search]").value = "";
@@ -72,15 +75,17 @@ function mount(root) {
       hideLocal = false;
       label();
     }
-    list.setRows([]);
+    list.setMessage(LIST_LOADING);
     try {
       const result = await api.networkList();
       if (request !== revision) return;
       rows = result;
+      ready = true;
       guide.review(rows, params);
       render();
       guide.focus();
     } catch (err) {
+      if (request === revision) list.setMessage(LIST_FAILED);
       showError(err);
     }
   }

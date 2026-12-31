@@ -65,8 +65,9 @@ export function applyAppearance() {
   const theme = resolvedTheme();
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.text = settings.text;
-  // Tint the native title bar to match. Harmless if it fails.
-  api.setTheme(theme).catch(() => {});
+  // Tint the native title bar to match. Harmless if it fails. On Auto the window
+  // goes back to the Windows setting, and darkQuery then reports any change.
+  api.setTheme(theme, settings.theme === "auto").catch(() => {});
 }
 
 darkQuery.addEventListener("change", () => {
