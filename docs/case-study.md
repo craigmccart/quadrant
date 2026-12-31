@@ -63,7 +63,7 @@ Some things aren't done:
 - After files are restored, Windows leaves small Recycle Bin records behind, so the strictest recovery check still fails. The files themselves came back intact. Windows did the same without Quadrant on an earlier build.
 - There have been no first-use sessions with real people yet.
 - The app isn't code-signed, and Windows 10 is untested.
-- Publishing the beta will create a new file, so that exact build still needs its own check.
+- The open checks have to be finished on this exact file, because the file that was tested is the one that gets released.
 
 ## Have a look
 
